@@ -49,19 +49,27 @@ def highlight_terms(text: str, query: str) -> str:
     """HTML-safe ``text`` with ``<mark>`` around whole-token query matches.
 
     Terms come from the shared :func:`tokenize`, so the highlight set is
-    exactly what BM25 matched on. The content is escaped first — corpus
-    HTML can never inject markup — and whole-token lookarounds prevent
-    marking substrings (``json`` inside ``jsonschema``).
+    exactly what BM25 matched on. Matching runs on the *raw* text and
+    each segment is escaped separately — corpus HTML can never inject
+    markup, and a term can never match inside an escaped entity like
+    ``&amp;``. Whole-token lookarounds prevent marking substrings
+    (``json`` inside ``jsonschema``).
     """
-    escaped = html.escape(text)
     terms = sorted(set(tokenize(query)), key=len, reverse=True)
     if not terms:
-        return escaped
+        return html.escape(text)
     pat = re.compile(
         "|".join(rf"(?<!\w){re.escape(t)}(?!\w)" for t in terms),
         re.IGNORECASE,
     )
-    return pat.sub(lambda m: f"<mark>{m.group(0)}</mark>", escaped)
+    parts: list[str] = []
+    last = 0
+    for m in pat.finditer(text):
+        parts.append(html.escape(text[last : m.start()]))
+        parts.append(f"<mark>{html.escape(m.group(0))}</mark>")
+        last = m.end()
+    parts.append(html.escape(text[last:]))
+    return "".join(parts)
 
 
 def classify_outcome(
