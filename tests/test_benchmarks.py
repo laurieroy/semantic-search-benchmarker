@@ -127,6 +127,21 @@ def test_validate_ground_truth_reports_every_bad_label_at_once():
     assert "q-ok" not in msg
 
 
+def test_unresolvable_ground_truth_suggests_closest_match():
+    from src.benchmarker import GroundTruthError
+
+    docs = _docs()
+    chunks = StructureAwareChunker().chunk(_DOC, "doc.md")
+    with pytest.raises(GroundTruthError, match="did you mean.*Alpha > Beta"):
+        relevant_chunk_ids(
+            {"doc": "doc.md", "header_path": ["Alpha", "Bta"]}, chunks, docs
+        )
+    with pytest.raises(GroundTruthError, match="did you mean.*doc.md"):
+        relevant_chunk_ids(
+            {"doc": "dc.md", "header_path": ["Alpha"]}, chunks, docs
+        )
+
+
 def test_unresolvable_ground_truth_raises():
     from src.benchmarker import GroundTruthError
 

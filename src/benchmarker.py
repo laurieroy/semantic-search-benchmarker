@@ -14,8 +14,10 @@ Run with: ``uv run python -m src.benchmarker``
 
 from __future__ import annotations
 
+import difflib
 import json
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +52,17 @@ def load_eval_queries(path: Path = EVAL_PATH) -> list[dict]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def _header_paths(text: str) -> list[tuple[int, int, list[str]]]:
+    """``(line_index, level, full_header_path)`` for every real header."""
+    paths: list[tuple[int, int, list[str]]] = []
+    stack: list[tuple[int, str]] = []
+    for line, level, title in header_events(text):
+        stack = [(lvl, t) for lvl, t in stack if lvl < level]
+        stack.append((level, title))
+        paths.append((line, level, [t for _, t in stack]))
+    return paths
+
+
 def _section_span(text: str, header_path: list[str]) -> tuple[int, int] | None:
     """1-based [start, end] line span of the section named by ``header_path``.
 
@@ -57,20 +70,13 @@ def _section_span(text: str, header_path: list[str]) -> tuple[int, int] | None:
     of equal-or-higher rank (i.e., it includes all nested subsections).
     Returns ``None`` if the path is not found.
     """
-    lines = text.splitlines()
-    events = header_events(text)
-    stack: list[tuple[int, str]] = []
-    target_line = target_level = None
-    for line, level, title in events:
-        stack = [(lvl, t) for lvl, t in stack if lvl < level]
-        stack.append((level, title))
-        if [t for _, t in stack] == header_path:
-            target_line, target_level = line, level
-            break
-    if target_line is None:
+    paths = _header_paths(text)
+    match = next(((ln, lvl) for ln, lvl, p in paths if p == header_path), None)
+    if match is None:
         return None
-    end = len(lines) - 1
-    for line, level, _ in events:
+    target_line, target_level = match
+    end = len(text.splitlines()) - 1
+    for line, level, _ in paths:
         if line > target_line and level <= target_level:
             end = line - 1
             break
@@ -88,14 +94,24 @@ def _resolve_span(
     where = f"{label}: " if label else ""
     doc = ground_truth["doc"]
     if doc not in docs:
-        raise GroundTruthError(f"{where}doc {doc!r} not found in corpus")
+        raise GroundTruthError(
+            f"{where}doc {doc!r} not found in corpus" + _did_you_mean(doc, docs)
+        )
     span = _section_span(docs[doc], ground_truth["header_path"])
     if span is None:
+        known = [" > ".join(p) for _, _, p in _header_paths(docs[doc])]
         raise GroundTruthError(
             f"{where}header_path {ground_truth['header_path']!r} "
             f"not found in {doc!r}"
+            + _did_you_mean(" > ".join(ground_truth["header_path"]), known)
         )
     return span
+
+
+def _did_you_mean(target: str, candidates: Iterable[str]) -> str:
+    """``"; did you mean: a | b"`` for the closest candidates, else ``""``."""
+    close = difflib.get_close_matches(target, list(candidates), n=3, cutoff=0.6)
+    return f"; did you mean: {' | '.join(close)}" if close else ""
 
 
 def _validate_ground_truth(queries: list[dict], docs: dict[str, str]) -> None:
