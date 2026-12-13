@@ -1,0 +1,75 @@
+"""Chunking boundary tests: token overlap integrity and code-fence safety."""
+
+import re
+
+import pytest
+import tiktoken
+
+from src.chunking import FixedSizeChunker, StructureAwareChunker
+
+_ENC = tiktoken.get_encoding("cl100k_base")
+
+_FENCE_RE = re.compile(r"^\s*```")
+
+
+def test_fixed_chunks_exact_token_overlap():
+    text = "\n".join(
+        f"Section paragraph alpha bravo charlie delta echo foxtrot golf {i}"
+        for i in range(60)
+    )
+    chunker = FixedSizeChunker(chunk_size=32, chunk_overlap=8)
+    chunks = chunker.chunk(text, "doc.md")
+    assert len(chunks) > 2
+    # Every non-final window holds exactly chunk_size tokens.
+    for c in chunks[:-1]:
+        assert len(_ENC.encode(c.content)) == 32
+    # Consecutive windows share exactly the configured overlap tokens.
+    for prev, nxt in zip(chunks, chunks[1:]):
+        assert _ENC.encode(prev.content)[-8:] == _ENC.encode(nxt.content)[:8]
+
+
+def test_fixed_chunker_rejects_overlap_ge_size():
+    with pytest.raises(ValueError):
+        FixedSizeChunker(chunk_size=10, chunk_overlap=10)
+
+
+_FENCED_DOC = """\
+# Guide
+
+Intro text.
+
+## Setup
+
+- list item with an indented, annotated fence:
+
+  ```python {group="x"}
+  def example():
+      # not a header
+      return 1
+  ```
+
+Trailing text.
+
+## Usage
+
+No code here.
+"""
+
+
+def test_structure_aware_never_splits_code_fence():
+    chunks = StructureAwareChunker().chunk(_FENCED_DOC, "doc.md")
+    for c in chunks:
+        n_fences = sum(
+            1 for line in c.content.splitlines() if _FENCE_RE.match(line)
+        )
+        assert n_fences % 2 == 0, f"severed fence in {c.chunk_id}"
+
+
+def test_headers_inside_fences_do_not_split():
+    chunks = StructureAwareChunker().chunk(_FENCED_DOC, "doc.md")
+    paths = [t for c in chunks for t in c.metadata["header_path"]]
+    assert "not a header" not in paths
+    setup = next(
+        c for c in chunks if c.metadata["header_path"][-1] == "Setup"
+    )
+    assert "```python" in setup.content and "return 1" in setup.content

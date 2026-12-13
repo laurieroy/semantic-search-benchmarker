@@ -1,0 +1,142 @@
+"""Deterministic retrieval tests — no API keys, no network calls."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from src.chunking import DocumentChunk
+from src.indexer import BM25Index, DenseIndex
+
+
+def _chunk(cid: str, text: str) -> DocumentChunk:
+    return DocumentChunk(
+        chunk_id=cid,
+        content=text,
+        metadata={
+            "header_path": [],
+            "start_line": 1,
+            "end_line": 1,
+            "strategy": "test",
+        },
+        parent_doc="doc.md",
+    )
+
+
+_BM25_CHUNKS = [
+    _chunk("a", "Connection pooling keeps sockets alive between requests."),
+    _chunk(
+        "b",
+        "See server.maxRequestsPerSocket for the per-socket request cap.",
+    ),
+    _chunk("c", "TLS certificates are rotated automatically on restart."),
+]
+
+
+def _bm25(chunks=None):
+    idx = BM25Index()
+    idx.add(chunks or _BM25_CHUNKS)
+    return idx
+
+
+def test_bm25_ranks_compound_identifier_first():
+    idx = _bm25()
+    hits = idx.query("what does maxRequestsPerSocket default to", k=3)
+    assert hits[0][0].chunk_id == "b"
+
+
+def test_bm25_ranks_rare_identifier_first():
+    chunks = _BM25_CHUNKS + [
+        _chunk("flag", "Set CUSTOM_CONFIG_FLAG_XYZ to enable the shim.")
+    ]
+    hits = _bm25(chunks).query("CUSTOM_CONFIG_FLAG_XYZ", k=3)
+    assert hits[0][0].chunk_id == "flag"
+
+
+def test_bm25_no_term_overlap_returns_empty():
+    hits = _bm25().query("zzq qvqx nonexistent", k=3)
+    assert hits == []
+
+
+def test_bm25_tokenizer_symmetry_casing_and_punctuation():
+    # The shared tokenizer must treat a backticked doc identifier and a
+    # bare query token identically.
+    chunks = _BM25_CHUNKS + [
+        _chunk("hook", "Use the `onProtoPoisoning` hook for proto keys.")
+    ]
+    hits = _bm25(chunks).query("ONPROTOPOISONING behavior", k=2)
+    assert hits[0][0].chunk_id == "hook"
+
+
+class _FakeEmbeddings:
+    """Records the real outgoing request and returns scripted vectors."""
+
+    def __init__(self, vectors: dict[str, list[float]]):
+        self._vectors = vectors
+        self.requests: list[dict] = []
+
+    def create(self, model, input):
+        self.requests.append({"model": model, "input": list(input)})
+        return SimpleNamespace(
+            data=[SimpleNamespace(embedding=self._vectors[t]) for t in input]
+        )
+
+
+class _FakeOpenAI:
+    def __init__(self, vectors):
+        self.embeddings = _FakeEmbeddings(vectors)
+
+
+def test_dense_paraphrase_retrieves_target_top_k(monkeypatch):
+    monkeypatch.delenv("EMBEDDING_MODEL", raising=False)
+    target = "you can get your money back by mailing the product to us"
+    decoy_a = "rotate the tls certificate before restarting the server"
+    decoy_b = "size the connection pool for concurrent socket load"
+    query = "refund policy for returned purchases"
+
+    vectors = {
+        target: [0.90, 0.10, 0.0],
+        decoy_a: [0.0, 0.95, 0.0],
+        decoy_b: [0.0, 0.0, 0.98],
+        query: [0.88, 0.12, 0.0],
+    }
+    fake = _FakeOpenAI(vectors)
+    idx = DenseIndex(collection_name="t_paraphrase", openai_client=fake)
+    chunks = [_chunk("refund", target), _chunk("tls", decoy_a), _chunk("pool", decoy_b)]
+    idx.add(chunks)
+
+    hits = idx.query(query, k=3)
+    assert hits[0][0].chunk_id == "refund"
+    # Similarity score: highest first, target close to 1.0 (catches
+    # distance-vs-similarity inversion, which reports ~0.1 for the best hit).
+    scores = [s for _, s in hits]
+    assert scores == sorted(scores, reverse=True)
+    assert hits[0][1] > 0.8
+    # The fake captured the real outgoing request through embed().
+    add_req = fake.embeddings.requests[0]
+    assert add_req["model"] == "text-embedding-3-small"
+    assert add_req["input"] == [c.content for c in chunks]
+
+
+def test_validate_config_missing_api_key_raises(monkeypatch):
+    from src.indexer import validate_config
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        validate_config()
+
+
+def test_validate_config_blank_model_raises(monkeypatch):
+    from src.indexer import validate_config
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("EMBEDDING_MODEL", "")
+    with pytest.raises(ValueError, match="EMBEDDING_MODEL"):
+        validate_config()
+
+
+def test_validate_config_ok(monkeypatch):
+    from src.indexer import validate_config
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("EMBEDDING_MODEL", raising=False)
+    validate_config()

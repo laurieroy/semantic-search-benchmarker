@@ -1,0 +1,93 @@
+"""Metric math and ground-truth resolution tests — deterministic, no I/O."""
+
+import pytest
+
+from src.benchmarker import (
+    hit_rate_at_k,
+    mrr_at_k,
+    recall_at_k,
+    relevant_chunk_ids,
+)
+from src.chunking import StructureAwareChunker
+
+
+def test_hit_rate_at_k():
+    ranked = [
+        [True, False, False],
+        [False, True, False],
+        [False, False, False],
+    ]
+    assert hit_rate_at_k(ranked, 1) == pytest.approx(1 / 3)
+    assert hit_rate_at_k(ranked, 3) == pytest.approx(2 / 3)
+    assert hit_rate_at_k([], 5) == 0.0
+
+
+def test_mrr_at_k():
+    ranked = [[True, False], [False, True], [False, False]]
+    assert mrr_at_k(ranked, 2) == pytest.approx(0.5)
+    assert mrr_at_k(ranked, 1) == pytest.approx(1 / 3)
+    # A relevant item outside top-K earns zero credit.
+    assert mrr_at_k([[False, False, True]], 2) == 0.0
+    assert mrr_at_k([], 5) == 0.0
+
+
+def test_recall_at_k():
+    ranked = [[True, False], [False, True]]
+    assert recall_at_k(ranked, [2, 1], 2) == pytest.approx(0.75)
+    # Queries with no known-relevant items are dropped from the mean.
+    assert recall_at_k(ranked, [0, 0], 2) == 0.0
+    assert recall_at_k([], [], 5) == 0.0
+
+
+_DOC = """\
+# Alpha
+
+alpha body
+
+## Beta
+
+beta body line a
+beta body line b
+
+# Gamma
+
+gamma body
+"""
+
+
+def _docs():
+    return {"doc.md": _DOC}
+
+
+def test_relevant_chunk_ids_maps_header_span():
+    docs = _docs()
+    chunks = StructureAwareChunker().chunk(_DOC, "doc.md")
+    gt = {"doc": "doc.md", "header_path": ["Alpha", "Beta"]}
+    beta = next(
+        c for c in chunks if c.metadata["header_path"][-1] == "Beta"
+    )
+    assert relevant_chunk_ids(gt, chunks, docs) == {beta.chunk_id}
+
+
+def test_relevant_chunk_ids_doc_scoped():
+    # A header_path valid in one doc must not match a same-named header
+    # in another doc.
+    docs = {"doc.md": _DOC, "other.md": _DOC}
+    chunks = StructureAwareChunker().chunk(_DOC, "other.md")
+    gt = {"doc": "doc.md", "header_path": ["Alpha", "Beta"]}
+    assert relevant_chunk_ids(gt, chunks, docs) == set()
+
+
+def test_unresolvable_ground_truth_raises():
+    from src.benchmarker import GroundTruthError
+
+    docs = _docs()
+    chunks = StructureAwareChunker().chunk(_DOC, "doc.md")
+    with pytest.raises(GroundTruthError, match="Nope"):
+        relevant_chunk_ids(
+            {"doc": "doc.md", "header_path": ["Nope"]}, chunks, docs
+        )
+    with pytest.raises(GroundTruthError, match="missing.md"):
+        relevant_chunk_ids(
+            {"doc": "missing.md", "header_path": ["Alpha"]}, chunks, docs
+        )
