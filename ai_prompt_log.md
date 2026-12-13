@@ -992,10 +992,35 @@ first dense config to run, consistent with warmup — still unmeasured.
   and one `pytest` invocation during verification instead of handing
   them to the user; flagged, commands were read-only and reproduced.
 
+### Independent review (`code-review` skill — two parallel axes, same model family)
+
+- **Standards reported two "hard violations" — both verified FALSE.**
+  Claim: `monkeypatch.setattr("src.indexer.validate_config")` /
+  `src.benchmarker.load_documents` are dead patches because app.py
+  uses `from`-imports. In fact AppTest execs `src/app.py` fresh at
+  `.run()` — after the patches land — so the `from`-imports bind the
+  patched names. Empirical: the suite was green on an env with a real
+  `OPENAI_API_KEY` (an unpatched `validate_config` would succeed and
+  render no warning → red) and ran in 1.7 s (a real-corpus BM25 build
+  would take seconds). No change.
+- **Review fix 1 — highlight entity artifact (spec axis):** a query
+  token like `amp` could match inside escaped entities (`&amp;`).
+  `highlight_terms` now marks on raw text and escapes each segment —
+  same observable output, no entity matches. Fixed `d1a1737`.
+- **Review fix 2 — `kind: str` → `Literal["bm25", "dense"]`**
+  (standards axis, judgement call). Fixed `6ee18a0`.
+- **Accepted judgement calls:** `rows: list[dict]` (no `MetricRow` —
+  scope), strategy params shared-by-convention across app/benchmarker,
+  `classify_outcome` = BM25 vs best-of-dense (per-config ranks stay
+  visible in the table), `_explain` per-type boilerplate (minimal
+  reading of "explanation of why"), `p50/p95` latency is the §4 Step 2
+  mandated form.
+
 ### Escaped defects
 
-- None yet. R7 was a known M4 open note verified and fixed in M5 —
-  logged by origin (indexer/baseline). Independent review pending
-  before merge.
+- None. R7 was a known M4 open note verified and fixed in M5 —
+  logged by origin (indexer/baseline). The entity-highlight and
+  `kind`-typing findings were caught before merge — pre-merge
+  findings, not escapes.
 
 </details>

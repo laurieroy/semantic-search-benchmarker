@@ -133,13 +133,13 @@ eval set; figures recorded in `ai_prompt_log.md`.
 ## M5: SearchWorkbench UI (`src/app.py`)
 
 **Why:** §4 Step 4 + demo surface.
-- [ ] Live Search Comparator: query input, K selector, side-by-side
+- [x] Live Search Comparator: query input, K selector, side-by-side
       BM25 vs. Dense results, score readouts, highlighted matching terms
-- [ ] Benchmark Dashboard: "Run Benchmark" trigger, comparison table +
+- [x] Benchmark Dashboard: "Run Benchmark" trigger, comparison table +
       bar chart (Hit Rate@K, MRR@K, latency across BM25, Dense 256,
       Dense 1024, Dense structure-aware), failure-analysis panel
-- [ ] Errors shown friendly; no stack traces in the UI
-- [ ] Browser QA pass runs the demo flow with no terminal
+- [x] Errors shown friendly; no stack traces in the UI
+- [x] Browser QA pass runs the demo flow with no terminal
 
 ## M6: Packaging + README
 
