@@ -525,6 +525,8 @@ fail fast, no spend.
     s, e = _resolve_span(ground_truth, docs)
 ```
 
+Full after-diff: `git show 636766b -- src/benchmarker.py`.
+
 #### F3 — no startup env validation · `src/indexer.py`, `src/benchmarker.py` · `df90f41`
 
 Before:
@@ -537,7 +539,8 @@ After: `ConfigError(ValueError)`; `validate_config()` raises named
 errors for unset/blank `OPENAI_API_KEY` and blank `EMBEDDING_MODEL`;
 `_embedding_model()` reads env lazily at call time (monkeypatchable,
 and consistent with `load_dotenv()` at import); `run_benchmark` calls
-`validate_config()` first.
+`validate_config()` first. Full after-diff:
+`git show df90f41 -- src/indexer.py src/benchmarker.py`.
 
 #### F4 — BM25 returns zero-score chunks as hits · `src/indexer.py` · `8faf941`
 
@@ -598,8 +601,8 @@ recall 0.41→0.40 — F1 confirmed as a real bug (the red test proved the
 term couldn't match), but on the real corpus it lifts ranking quality
 inside top-5 rather than adding hits; the M3 hypothesis that F1 drove
 the low hit rate is only partially supported. Dense configs unchanged
-(dense path untouched). Dense-256 p95 908→651 — first-run API warmup
-smoothed.
+(dense path untouched). Dense-256 p95 908→651 — cause unverified
+(first-run API warmup is a hypothesis, not measured).
 
 ### Bugs
 
@@ -615,10 +618,62 @@ smoothed.
   root cause; process slip, not a code defect. Lesson: the agent holds
   same-file edits until the prior commit lands.
 
+### Independent review (separate session: Claude Opus 5.5, self-reported)
+
+Reviewed `main...m4-tests` against `docs/assignment.md`,
+`docs/work_plan.md`, and AGENTS.md invariants. Log-only per user
+decision; no `src/` or `tests/` edits in this pass.
+
+- **R1 — vacuous code-fence tests** · `tests/test_chunking.py:45-49` ·
+  high · the only header-like line in the fixture fence is
+  `      # not a header` (indented); `_HEADER_RE` requires `#` at
+  column 0, so it never matches. Both fence tests stay green with
+  fence tracking deleted from `header_events` — spec Test 2 unproven.
+  Root cause: fixture never puts a column-0 `# ...` inside a fence.
+  **Escape (M4) — fix on `fixes`.**
+- **R2 — F1 fix splits snake_case** · `src/indexer.py:52` · medium ·
+  `_` is in `string.punctuation`, so `field_validator` →
+  `field validator`, `@validate_call` → `validate call` (eval q06/q07)
+  — common words, lost exact-identifier precision; BM25 hit@5 stayed
+  0.60. `test_bm25_ranks_rare_identifier_first` passes only because the
+  4-chunk toy corpus lacks "custom"/"config". Root cause: separator set
+  over-broad. **Escape (M4) — fix on `fixes`.**
+- **R3 — no ties test** · `tests/test_benchmarks.py` · spec Test 5
+  requires "missed ranks and ties"; BM25 `np.argsort(...)[::-1]` tie
+  order is unstable. **Open gap.**
+- **R4 — overlap test is token-only** · `tests/test_chunking.py:15-28`
+  · spec Test 1 says "without character drops"; test re-encodes ASCII
+  text and never checks source reconstruction. A window can split a
+  multi-token character → `decode` emits U+FFFD (27 corpus lines carry
+  emoji/CJK-range chars). **Open gap.**
+- **R5 — F2 fail-fast ordering untested** · `src/benchmarker.py:185-190`
+  · no test proves `GroundTruthError` fires before any `DenseIndex` /
+  embedding call. **Open gap.**
+- **R6 — model env validated stripped, used unstripped** ·
+  `src/indexer.py:36-50` · `" text-embedding-3-small"` passes
+  `validate_config` then fails at the API; a model typo has no named
+  error path. **Open.**
+- **R7 — ephemeral Chroma state may be shared (unverified)** ·
+  `src/indexer.py:77` · `chromadb.Client()` instances may share one
+  in-process system, so a second `run_benchmark` (M5 "Run Benchmark")
+  could hit existing collections (duplicate-ID adds, `_chunks`
+  drift/KeyError). **M5 lifecycle note — verify first.**
+- **R8 — `load_dotenv()` at import** · `src/indexer.py:26` · loads the
+  real `.env` into pytest; tests stay deterministic only via
+  monkeypatch. **Note.**
+- **R9 — config tests assert `ValueError`** ·
+  `tests/test_retrieval.py:120-134` · not the named `ConfigError`.
+  **Note.**
+- Verified OK: `1 - dist` on cosine space with unit-norm vectors;
+  shared tokenizer symmetry; MRR miss = 0.0 and no credit outside
+  top-K; doc-scoped ground truth; 18-test count and 6-red claim; F4
+  compatible with metric slicing; no secrets in the diff.
+
 ### Escaped defects
 
-- None found (suite + boundary review green). Independent review
-  pending in user's separate session — escapes found there will be
-  tallied against M4.
+- **2 escapes, originating in M4, found by independent review:** R1
+  (vacuous code-fence tests), R2 (`_` splits snake_case identifiers).
+  Fix commits TBD on a `fixes` branch.
 
 </details>
+
