@@ -62,7 +62,7 @@ Done when:
 | M1 | Environment & data prep | §4.1 | m1-data | ◐ | |
 | M2 | Untouched AI baseline | §4.2 | m2-baseline | ✓ | 4 (F1–F4) |
 | M3 | Cross-model audit — review only | §4.3 | m3-audit | ◐ | |
-| M4 | Hardening + QA suite | §4.3, §4.5 | m4-tests | ◐ | 2 (R1, R2) |
+| M4 | Hardening + QA suite | §4.3, §4.5 | m4-tests | ◐ | |
 | M5 | SearchWorkbench UI | §4.4 | m5-ui | ☐ | |
 | M6 | Packaging + README | §5–§7 | m6-packaging | ☐ | |
 | M7 | Video + submission | §6 | main | ☐ | |

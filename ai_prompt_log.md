@@ -3,7 +3,8 @@
 Model used (self-reported): devin/fusion — scaffold + corpus, Dec 2, 9;
 devin/swe-2-high — config, docs + eval queries, M2 baseline, Dec 12;
 Claude Opus — M3 audit, Dec 13;
-devin/swe-2-high — M4 tests + fixes, Dec 13
+devin/swe-2-high — M4 tests + fixes, Dec 13;
+Claude Opus 5.5 — M4 independent review + review fixes, Dec 13
 
 ## M1: Environment & data prep
 
@@ -630,7 +631,7 @@ decision; no `src/` or `tests/` edits in this pass.
   column 0, so it never matches. Both fence tests stay green with
   fence tracking deleted from `header_events` — spec Test 2 unproven.
   Root cause: fixture never puts a column-0 `# ...` inside a fence.
-  **Escape (M4) — fix on `fixes`.**
+  **Fixed pre-merge — `be48e01`.**
 
   ````python
   # tests/test_chunking.py — fixture fence
@@ -649,7 +650,7 @@ decision; no `src/` or `tests/` edits in this pass.
   — common words, lost exact-identifier precision; BM25 hit@5 stayed
   0.60. `test_bm25_ranks_rare_identifier_first` passes only because the
   4-chunk toy corpus lacks "custom"/"config". Root cause: separator set
-  over-broad. **Escape (M4) — fix on `fixes`.**
+  over-broad. **Fixed pre-merge — `1d17d0d`.**
 
   ```python
   # src/indexer.py:52 — string.punctuation includes "_"
@@ -661,19 +662,20 @@ decision; no `src/` or `tests/` edits in this pass.
   ```
 - **R3 — no ties test** · `tests/test_benchmarks.py` · spec Test 5
   requires "missed ranks and ties"; BM25 `np.argsort(...)[::-1]` tie
-  order is unstable. **Open gap.**
+  order is unstable. **Fixed pre-merge — `d69a1b3`.**
 - **R4 — overlap test is token-only** · `tests/test_chunking.py:15-28`
   · spec Test 1 says "without character drops"; test re-encodes ASCII
   text and never checks source reconstruction. A window can split a
   multi-token character → `decode` emits U+FFFD (27 corpus lines carry
-  emoji/CJK-range chars). **Open gap.**
+  emoji/CJK-range chars). **Fixed pre-merge — `d7acb41`.**
 - **R5 — F2 fail-fast ordering untested** · `src/benchmarker.py:185-190`
   · no test proves `GroundTruthError` fires before any `DenseIndex` /
-  embedding call. **Open gap.**
+  embedding call. **Fixed pre-merge (test only) — `11473a9`.**
 - **R6 — model env validated stripped, used unstripped** ·
   `src/indexer.py:36-50` · `" text-embedding-3-small"` passes
   `validate_config` then fails at the API; a model typo has no named
-  error path. **Open.**
+  error path. **Strip fixed pre-merge — `69badf5`; typo path stays
+  open (an allowlist would hard-code model names, against AGENTS.md).**
 - **R7 — ephemeral Chroma state may be shared (unverified)** ·
   `src/indexer.py:77` · `chromadb.Client()` instances may share one
   in-process system, so a second `run_benchmark` (M5 "Run Benchmark")
@@ -684,17 +686,211 @@ decision; no `src/` or `tests/` edits in this pass.
   monkeypatch. **Note.**
 - **R9 — config tests assert `ValueError`** ·
   `tests/test_retrieval.py:120-134` · not the named `ConfigError`.
-  **Note.**
+  **Fixed pre-merge — `69badf5`.**
 - Verified OK: `1 - dist` on cosine space with unit-norm vectors;
   shared tokenizer symmetry; MRR miss = 0.0 and no credit outside
   top-K; doc-scoped ground truth; 18-test count and 6-red claim; F4
   compatible with metric slicing; no secrets in the diff.
 
+### Review fixes (pre-merge, on `m4-tests`)
+
+<details>
+<summary>prompt chain (verbatim — Claude Opus 5.5)</summary>
+
+> Check the spec, work plan and audit log. Perform an independent
+> review of code and fixes
+
+> do not log, just a questions. should i now make a m4fixes branch and
+> fix what was found in the independent audit or what do you
+> recommend? Also, what about code snippets for issues
+
+> Add snippets for R1, R2
+
+> plan fixes. for `_validate_ground_truth` stops at the **first** bad
+> label (benchmarker.py:101-104). If three labels broke, you'd find and
+> fix them one run at a time. Implement Two small improvements are
+> possible, though neither is required for M4:
+>
+> 1. **Collect all errors, then raise once:** a single
+>    `GroundTruthError` listing every bad label.
+> 2. **"Did you mean" hint:** add the closest real header paths in
+>    that doc to the error message, to make the fix quicker.
+
+(multi-select answers: branch = "m4-tests (pre-merge)"; R2 = "Keep `_`
+joined"; scope = R3, R4, R5, R6; ground-truth errors = "Both, same
+batch"; R4 option = "A" — widen window edges)
+
+</details>
+
+Workflow: one commit per finding, red test first (user-run), then fix.
+Test-only fixes (R1, R5) proven by user-run mutation checks instead of
+red-first. Suite 18 → 28 tests, all green.
+
+#### R1 — fence test exercises fence tracking · `tests/test_chunking.py` · `be48e01`
+
+Before: fixture comment indented (`      # not a header`), never matched
+by `_HEADER_RE`. After: new fixture with a column-0 comment inside a
+```` ```bash ```` fence:
+
+````python
+_COLUMN0_COMMENT_DOC = """\
+# Guide
+
+## Install
+
+```bash
+# install deps
+pip install example
+```
+...
+"""
+````
+
+Mutation check (user-run): commenting out `if in_fence: continue` in
+`header_events` → new test FAILED, both pre-existing fence tests still
+PASSED — confirms R1 (old tests vacuous). Reverted; `git diff` empty.
+
+#### R2 — keep `_` joined in BM25 tokens · `src/indexer.py` · `1d17d0d` (decision `2b563b2`)
+
+Before:
+
+```python
+_PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
+...
+    return text.lower().translate(_PUNCT_TABLE).split()
+```
+
+After:
+
+```python
+_SEPARATORS = string.punctuation.replace("_", "")
+_PUNCT_TABLE = str.maketrans(_SEPARATORS, " " * len(_SEPARATORS))
+...
+    tokens = (t.strip("_") for t in text.lower().translate(_PUNCT_TABLE).split())
+    return [t for t in tokens if t]
+```
+
+Red→green: `test_tokenize_keeps_snake_case_joined` (got
+`['use', 'field', 'validator']`) and
+`test_bm25_snake_case_identifier_beats_common_word_decoy` (decoy ranked
+1st).
+
+#### R3 — stable BM25 tie order · `src/indexer.py` · `d69a1b3`
+
+Before: `top = np.argsort(scores)[::-1][:k]`. After:
+`top = np.argsort(-scores, kind="stable")[:k]`. Red→green:
+`test_bm25_tied_scores_keep_insertion_order` (got `['t2', 't1']`).
+Added green-on-arrival `test_metrics_with_multiple_relevant_in_top_k`
+(spec Test 5 "ties").
+
+#### R4 — fixed-chunk edges snap to character boundaries · `src/chunking.py` · `d7acb41` (decision `8f692d6`)
+
+Before:
+
+```python
+            window = tokens[start : start + self.chunk_size]
+            start_line = token_lines[start]
+            end_line = token_lines[start + len(window) - 1]
+```
+
+After:
+
+```python
+        boundary = [enc.decode_single_token_bytes(t)[0] & 0xC0 != 0x80 for t in tokens]
+        boundary.append(True)
+        ...
+            s, e = start, min(start + self.chunk_size, len(tokens))
+            while not boundary[s]:
+                s -= 1
+            while not boundary[e]:
+                e += 1
+            window = tokens[s:e]
+```
+
+Red→green: `test_fixed_chunks_never_split_multi_token_characters` (got
+`'line 0: �'`). Windows may exceed `chunk_size` by a few tokens only
+where a character straddles an edge; ASCII windows unchanged.
+
+#### R5 — fail-fast ordering test · `tests/test_benchmarks.py` · `11473a9`
+
+Test-only: `run_benchmark` with a bad label and both `BM25Index` and
+`DenseIndex` patched to raise. Mutation check (user-run): commenting
+out `_validate_ground_truth(queries, docs)` → FAILED with "index built
+before ground truth was validated". Reverted; `git diff` empty.
+
+#### R6/R9 — strip model env; assert `ConfigError` · `src/indexer.py`, `tests/test_retrieval.py` · `69badf5`
+
+Before: `return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)`.
+After: `... DEFAULT_EMBEDDING_MODEL).strip()`; `validate_config` drops
+its redundant strip. Red→green:
+`test_embedding_model_env_is_stripped_in_outgoing_request` (outgoing
+request carried `'  text-embedding-3-small \n'`). Config tests now
+assert `ConfigError`.
+
+#### Ground-truth errors: collect all · `src/benchmarker.py` · `32fa1ec`
+
+Before: `_validate_ground_truth` raised on the first bad label. After:
+collects every failure, raises one `GroundTruthError`
+(`"2 unresolvable ground-truth label(s):\n  q-bad1: …\n  q-bad2: …"`).
+Red→green: `test_validate_ground_truth_reports_every_bad_label_at_once`.
+
+#### Ground-truth errors: "did you mean" · `src/benchmarker.py` · `19a330d`
+
+New `_header_paths(text)` — one header-stack walk shared by
+`_section_span` and the hint (first match still wins, F6). New
+`_did_you_mean` via stdlib `difflib.get_close_matches(n=3,
+cutoff=0.6)`. Example:
+`header_path ['Alpha', 'Bta'] not found in 'doc.md'; did you mean: Alpha > Beta`.
+Red→green: `test_unresolvable_ground_truth_suggests_closest_match`.
+
+#### Real run (post-review-fixes)
+
+`uv run python -m src.benchmarker` at `19a330d` (R6 in working tree,
+committed after as `69badf5`; R6 cannot affect BM25 or chunking):
+
+| config | K | hit | recall | mrr | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|
+| BM25 (fixed-256) | 3 | 0.65 | 0.39 | 0.53 | 0.4 | 0.7 |
+| BM25 (fixed-256) | 5 | 0.65 | 0.39 | 0.53 | 0.4 | 0.7 |
+| BM25 (fixed-256) | 10 | 0.70 | 0.48 | 0.54 | 0.4 | 0.7 |
+| Dense (fixed-256) | 3 | 0.90 | 0.58 | 0.82 | 209.0 | 919.3 |
+| Dense (fixed-256) | 5 | 0.95 | 0.62 | 0.83 | 209.0 | 919.3 |
+| Dense (fixed-256) | 10 | 1.00 | 0.81 | 0.83 | 209.0 | 919.3 |
+| Dense (fixed-1024) | 3 | 0.90 | 0.80 | 0.82 | 202.6 | 218.7 |
+| Dense (fixed-1024) | 5 | 0.95 | 0.90 | 0.83 | 202.6 | 218.7 |
+| Dense (fixed-1024) | 10 | 1.00 | 0.98 | 0.83 | 202.6 | 218.7 |
+| Dense (structure) | 3 | 0.95 | 0.93 | 0.79 | 190.6 | 227.9 |
+| Dense (structure) | 5 | 1.00 | 0.97 | 0.80 | 190.6 | 227.9 |
+| Dense (structure) | 10 | 1.00 | 0.97 | 0.80 | 190.6 | 227.9 |
+
+Deltas vs post-F1–F4 @5: BM25 hit 0.60→0.65 (+1 query), mrr
+0.51→0.53, recall 0.40→0.39 — attributable to R2 (identical figures
+in the post-R2 run before R3/R4). Dense metrics unchanged; R4 did not
+move any fixed-chunk metric on this corpus. Dense-256 p95 swings
+612–919 ms across runs while other configs stay ~220–310; it is the
+first dense config to run, consistent with warmup — still unmeasured.
+
+#### Bugs
+
+- **Own-fix boundary bug (caught pre-commit):** the first R2 draft
+  kept `_` joined but left edge underscores attached. Evidence: corpus
+  grep found Markdown `_emphasis_` throughout `Encapsulation.md` (q18
+  ground truth) — `_root context_` would tokenize to `_root`,
+  `context_` and miss query `root context`; `__proto__` (q02) likewise.
+  Root cause: separator change didn't consider underscore as Markdown
+  markup. Fixed in the same commit `1d17d0d` (edge strip + test case).
+- **Uncommitted R6 (process):** R6 edits sat in the working tree while
+  items 7–8 were committed (`32fa1ec`, `19a330d`); suite runs were
+  green against the working tree, masking it. Caught via
+  `git status`; committed as `69badf5`. Root cause: the commit command
+  was not run after the R6 green run. No code defect.
+
 ### Escaped defects
 
-- **2 escapes, originating in M4, found by independent review:** R1
-  (vacuous code-fence tests), R2 (`_` splits snake_case identifiers).
-  Fix commits TBD on a `fixes` branch.
+- None. R1–R9 were found by the independent review before merge — M4's
+  DoD (independent review + merge) was not yet met, so they are
+  pre-merge findings, not escapes. R6 typo path, R7 (verify in M5),
+  R8 remain open notes.
 
 </details>
 
