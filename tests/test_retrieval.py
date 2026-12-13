@@ -149,6 +149,25 @@ def test_dense_paraphrase_retrieves_target_top_k(monkeypatch):
     assert add_req["input"] == [c.content for c in chunks]
 
 
+def test_dense_indexes_with_same_name_are_isolated():
+    # R7: chromadb.Client() instances share one in-process ephemeral
+    # system, so two DenseIndex objects with the same collection_name
+    # would read each other's chunks — including ids missing from
+    # self._chunks (KeyError) — unless each gets a private collection.
+    idx_a = DenseIndex(
+        collection_name="shared",
+        openai_client=_FakeOpenAI({"alpha text": [1.0, 0.0], "qa": [0.9, 0.1]}),
+    )
+    idx_b = DenseIndex(
+        collection_name="shared",
+        openai_client=_FakeOpenAI({"beta text": [0.0, 1.0], "qb": [0.1, 0.9]}),
+    )
+    idx_a.add([_chunk("a1", "alpha text")])
+    idx_b.add([_chunk("b1", "beta text")])
+    assert [c.chunk_id for c, _ in idx_a.query("qa")] == ["a1"]
+    assert [c.chunk_id for c, _ in idx_b.query("qb")] == ["b1"]
+
+
 def test_embedding_model_env_is_stripped_in_outgoing_request(monkeypatch):
     monkeypatch.setenv("EMBEDDING_MODEL", "  text-embedding-3-small \n")
     fake = _FakeOpenAI({"hello": [1.0, 0.0]})

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import string
+import uuid
 
 import chromadb
 import numpy as np
@@ -80,8 +81,12 @@ class DenseIndex:
     ):
         self._openai = openai_client or OpenAI()
         self._chroma = chroma_client or chromadb.Client()
+        # Ephemeral chromadb.Client()s share one in-process system, so a
+        # same-named collection would leak chunks across instances (stale
+        # docs, KeyError in query). Each index gets a private collection.
         self._collection = self._chroma.get_or_create_collection(
-            collection_name, metadata={"hnsw:space": "cosine"}
+            f"{collection_name}-{uuid.uuid4().hex[:8]}",
+            metadata={"hnsw:space": "cosine"},
         )
         self._chunks: dict[str, DocumentChunk] = {}
 
