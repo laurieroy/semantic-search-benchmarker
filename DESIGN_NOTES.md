@@ -36,3 +36,7 @@ isn't required by anything in the stack).
   (`field_validator`, `validate_call`) stay exact tokens instead of
   dissolving into common words; all other punctuation splits so
   `server.maxRequestsPerSocket` still matches its parts.
+- **Fixed chunker widens edges to whole characters:** a window that
+  would split a multi-token character grows by a few tokens instead —
+  no U+FFFD, no dropped characters, and every chunk stays a verbatim
+  span; the small overshoot is irrelevant against the 8191-token limit.
