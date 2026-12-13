@@ -1,0 +1,125 @@
+"""Dual indexing: dense vectors via ChromaDB + OpenAI, sparse via BM25.
+
+* :class:`DenseIndex` embeds chunks with OpenAI ``text-embedding-3-small``,
+  normalizes vectors to unit length, and stores them in a ChromaDB
+  collection using cosine distance.
+* :class:`BM25Index` builds an Okapi BM25 index over tokenized chunk text.
+
+Both indexes share the :func:`tokenize` function so corpus documents and
+queries are tokenized identically.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import string
+
+import chromadb
+import numpy as np
+from dotenv import load_dotenv
+from openai import OpenAI
+from rank_bm25 import BM25Okapi
+
+from src.chunking import DocumentChunk
+
+load_dotenv()
+
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+_EMBED_BATCH = 256
+
+_PUNCT_TABLE = str.maketrans("", "", string.punctuation)
+
+
+def tokenize(text: str) -> list[str]:
+    """Shared BM25 tokenizer: lowercase, strip punctuation, whitespace split.
+
+    Used identically for corpus documents at ingestion and for queries at
+    search time — never tokenize the two sides differently.
+    """
+    return text.lower().translate(_PUNCT_TABLE).split()
+
+
+class DenseIndex:
+    """ChromaDB-backed dense vector index over :class:`DocumentChunk`s."""
+
+    def __init__(
+        self,
+        collection_name: str = "chunks",
+        openai_client: OpenAI | None = None,
+        chroma_client=None,
+    ):
+        self._openai = openai_client or OpenAI()
+        self._chroma = chroma_client or chromadb.Client()
+        self._collection = self._chroma.get_or_create_collection(
+            collection_name, metadata={"hnsw:space": "cosine"}
+        )
+        self._chunks: dict[str, DocumentChunk] = {}
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        """Embed ``texts`` and normalize each vector to unit length."""
+        vectors: list[list[float]] = []
+        for i in range(0, len(texts), _EMBED_BATCH):
+            resp = self._openai.embeddings.create(
+                model=EMBEDDING_MODEL, input=texts[i : i + _EMBED_BATCH]
+            )
+            vectors.extend(d.embedding for d in resp.data)
+        arr = np.array(vectors, dtype=np.float32)
+        norms = np.linalg.norm(arr, axis=1, keepdims=True)
+        return arr / np.maximum(norms, 1e-12)
+
+    def add(self, chunks: list[DocumentChunk]) -> None:
+        """Embed and store ``chunks`` in the collection."""
+        if not chunks:
+            return
+        embeddings = self.embed([c.content for c in chunks])
+        self._collection.add(
+            ids=[c.chunk_id for c in chunks],
+            embeddings=embeddings.tolist(),
+            documents=[c.content for c in chunks],
+            metadatas=[
+                {
+                    "parent_doc": c.parent_doc,
+                    "start_line": c.metadata.get("start_line", 0),
+                    "end_line": c.metadata.get("end_line", 0),
+                    "header_path": json.dumps(c.metadata.get("header_path", [])),
+                    "strategy": c.metadata.get("strategy", ""),
+                }
+                for c in chunks
+            ],
+        )
+        self._chunks.update({c.chunk_id: c for c in chunks})
+
+    def query(
+        self, query_text: str, k: int = 5
+    ) -> list[tuple[DocumentChunk, float]]:
+        """Return the top-``k`` chunks as ``(chunk, cosine_similarity)``."""
+        qvec = self.embed([query_text])
+        res = self._collection.query(query_embeddings=qvec.tolist(), n_results=k)
+        return [
+            (self._chunks[cid], 1.0 - dist)
+            for cid, dist in zip(res["ids"][0], res["distances"][0])
+        ]
+
+
+class BM25Index:
+    """Sparse lexical index using Okapi BM25."""
+
+    def __init__(self):
+        self._chunks: list[DocumentChunk] = []
+        self._bm25: BM25Okapi | None = None
+
+    def add(self, chunks: list[DocumentChunk]) -> None:
+        """(Re)build the BM25 index over all chunks added so far."""
+        self._chunks.extend(chunks)
+        self._bm25 = BM25Okapi([tokenize(c.content) for c in self._chunks])
+
+    def query(
+        self, query_text: str, k: int = 5
+    ) -> list[tuple[DocumentChunk, float]]:
+        """Return the top-``k`` chunks as ``(chunk, bm25_score)``."""
+        if self._bm25 is None:
+            return []
+        scores = self._bm25.get_scores(tokenize(query_text))
+        top = np.argsort(scores)[::-1][:k]
+        return [(self._chunks[i], float(scores[i])) for i in top]
