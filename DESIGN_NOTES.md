@@ -1,0 +1,31 @@
+# Design notes
+
+I make every design call; the agent proposes options, never decides for
+me. One line each: decision + why.
+
+**Corpus:** the pydantic docs are part of the retrieval corpus — moved
+`docs/pydantic/` → `corpus/pydantic/`. Ingestion must glob
+`corpus/**/*.md`, not just top-level files.
+
+**Python:** staying on 3.13 (venv already synced; the spec's 3.11 pin
+isn't required by anything in the stack).
+
+## Resolved decisions (locked before M2)
+
+- **Embedding model:** OpenAI `text-embedding-3-small` — 8191-token
+  context covers the 1024-token chunk config; local MiniLM truncates at
+  256. Tests record real outgoing requests as fixtures; never flash the
+  key in the video.
+- **Vector store:** `chromadb` — already declared/locked, metadata
+  store included, and its distance-vs-similarity API is good M3 audit
+  fodder. Tests use an ephemeral client.
+- **`fastapi`/`uvicorn`:** no optional API mode — UI is Streamlit;
+  prune the unused deps at M6 packaging. Maybe revisit later.
+- **`corpus/api_spec_sample.md`:** removed — corpus is already
+  identifier-dense (Fastify options, method signatures); an empty file
+  just risks degenerate ingestion edge cases.
+- **Ground truth:** `doc` + full header path (never chunk indices) —
+  exercises the metadata seam end-to-end. Fixed chunks match via a
+  line-range-intersection rule, so chunk metadata must carry line
+  numbers; header paths are doc-scoped because names repeat across
+  files.

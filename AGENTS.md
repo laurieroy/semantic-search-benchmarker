@@ -15,7 +15,7 @@ give the user the exact test and commit commands, then stop and wait.
   script, rubric cross-check
 
 ## Stack
-Python 3.11+, uv, pydantic (v2), chromadb (or vector store per
+Python 3.13, uv, pydantic (v2), chromadb (or vector store per
 `DESIGN_NOTES.md`), rank-bm25, tiktoken, sentence-transformers or openai (per
 `DESIGN_NOTES.md`), numpy, pandas, python-dotenv, Streamlit, pytest.
 
@@ -43,7 +43,18 @@ Python 3.11+, uv, pydantic (v2), chromadb (or vector store per
 - Secrets and model names come from environment variables (`.env` locally via
   `python-dotenv`). Never hard-code keys or model names.
 - Tests are deterministic and require no API keys or network calls: mock
-  external embedding clients if an API model is used.
+  external embedding clients if an API model is used. Fixtures capture
+  through the code path under test — record the real outgoing request,
+  never a parallel hand-written one.
+- Verify external API/SDK details (method signatures, config keys, model
+  IDs, version-gated options) against current docs before writing;
+  training data goes stale for fast-moving SDKs.
+- Validate env/config values at startup with named errors — every env var
+  has an invalid-value path.
+- Test the failure path of every opened resource (vector-store clients,
+  model loads, file handles), not only the happy path.
+- Before calling a splitter, tokenizer, metric, or resource lifecycle
+  done, run a boundary review (`boundary-review` skill).
 - Keep solutions simple and minimal. Do not add features or fixes beyond the
   current milestone.
 
@@ -81,51 +92,3 @@ Python 3.11+, uv, pydantic (v2), chromadb (or vector store per
 - Include an "escaped defects" line per milestone: bugs found after that
   milestone's DoD was met.
 - Log only what actually happened; "none found" is a valid entry.
-```[cite: 1, 2, 3, 4, 5, 13]
-
----
-
-### `docs/work_plan.md`
-
-```markdown
-# Work Plan: Semantic Document Search Engine & Empirical Retrieval Benchmarking
-
-Companion to `docs/assignment.md`. Built with AI agents, gated by human review.
-
-**How to use this file:** work top to bottom. Tick a checkbox only when its
-*Definition of Done* is met and you have run the tests yourself. Commit after
-every completed milestone.
-
----
-
-## Working Rules (apply to every milestone)
-
-1. **One agent task per milestone.** Never ask for the whole system at once.
-2. **Spec lives in the repo.** Keep `docs/assignment.md` in `/docs` and
-   `AGENTS.md` at the root.
-3. **Tests first.** Agent writes tests, confirm they fail, then implement until
-   green.
-4. **You are the gate.** Run `uv run pytest -v` yourself and skim the diff
-   before moving on.
-5. **Root cause before fix.** Before touching code for a bug, state the symptom
-   (what you observe) and the root cause (what is actually wrong) in one line
-   each.
-6. **Every real bug gets logged.** Record the bug, evidence, one-line root
-   cause, and fix commit in `ai_prompt_log.md`.
-7. **Real input before done.** Any milestone that ships chunking, indexing, or
-   benchmarking is not done until it runs against the real 20 to 30 page
-   `corpus/` and `data/eval_queries.json`, not just synthetic test strings.
-8. **Commit after each green milestone** with a message saying what changed and
-   why.
-
-### Design checkpoint (every implementation milestone)
-
-Before coding, the agent proposes and the user approves:
-- **Responsibility:** what behavior does this module own?
-- **Interface:** what must callers know (inputs, outputs, errors, config)?
-- **Ownership:** where do tokenization, normalization, ground-truth matching,
-  and metric math live? Avoid duplicating the same rule across modules.
-- **Test surface:** which observable behaviors will tests verify?
-
-Before marking the milestone done:
--
