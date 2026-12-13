@@ -95,10 +95,10 @@ truth must exist and stay stable before any code touches it.
 **Agent:** run the §4 Step 2 starter prompt, adapted only for locked
 `DESIGN_NOTES.md` decisions. Generates `chunking.py`, `indexer.py`,
 `search.py`, `benchmarker.py`. No refining, no self-correction, no tests.
-- [ ] Exact prompt + model logged verbatim in `ai_prompt_log.md`
-- [ ] Raw output committed alone, tagged `baseline`
-- [ ] Real run against the real corpus; outcome logged as-is
-- [ ] Failures noted, not fixed (this milestone has no green-test gate)
+- [x] Exact prompt + model logged verbatim in `ai_prompt_log.md`
+- [x] Raw output committed alone, tagged `baseline`
+- [x] Real run against the real corpus; outcome logged as-is
+- [x] Failures noted, not fixed (this milestone has no green-test gate)
 
 ## M3: Cross-model audit — review only
 
