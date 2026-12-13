@@ -81,13 +81,13 @@ merged promptly), each fix its own commit, logged with origin milestone.
 truth must exist and stay stable before any code touches it.
 - [x] Repo scaffolded with uv; `corpus/` populated (Fastify + pydantic
       docs) — commits `3341753`, `6916aa7`
-- [ ] `data/eval_queries.json` is `[]` — ≥15 labeled queries (mix of
+- [x] `data/eval_queries.json` is `[]` — ≥15 labeled queries (mix of
       exact-identifier and conceptual), ground truth → stable section
       headers or unique text spans, never chunk indices
-- [ ] `corpus/api_spec_sample.md` is empty — fill it or remove it
-- [ ] `DESIGN_NOTES.md` open decisions resolved: embedding model, vector
+- [x] `corpus/api_spec_sample.md` is empty — fill it or remove it
+- [x] `DESIGN_NOTES.md` open decisions resolved: embedding model, vector
       store, fastapi/uvicorn, Python 3.13 vs spec's 3.11
-- [ ] Clean rebuild: `uv sync` from scratch, corpus totals 20–30+ pages
+- [x] Clean rebuild: `uv sync` from scratch, corpus totals 20–30+ pages
 
 ## M2: Untouched AI baseline
 

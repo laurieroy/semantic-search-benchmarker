@@ -1,1 +1,182 @@
-[]
+[
+  {
+    "id": "q01",
+    "query": "What is the default value of the `maxRequestsPerSocket` option?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/Server.md",
+      "header_path": ["Factory", "`maxRequestsPerSocket`"]
+    }
+  },
+  {
+    "id": "q02",
+    "query": "How does `onProtoPoisoning` handle requests containing `__proto__` keys?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/Server.md",
+      "header_path": ["Factory", "`onProtoPoisoning`"]
+    }
+  },
+  {
+    "id": "q03",
+    "query": "What does `decorateReply(name, value, [dependencies])` add to replies?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/Decorators.md",
+      "header_path": ["Decorators", "Usage", "`decorateReply(name, value, [dependencies])`"]
+    }
+  },
+  {
+    "id": "q04",
+    "query": "What happens when `ignoreTrailingSlash` is set to false?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/Server.md",
+      "header_path": ["RouterOptions", "`ignoreTrailingSlash`"]
+    }
+  },
+  {
+    "id": "q05",
+    "query": "When in the request lifecycle does `preSerialization` run?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/Hooks.md",
+      "header_path": ["Request/Reply Hooks", "preSerialization"]
+    }
+  },
+  {
+    "id": "q06",
+    "query": "How do I set configuration values for the `@validate_call` decorator?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/pydantic/config.md",
+      "header_path": ["Configuration on the `@validate_call` decorator"]
+    }
+  },
+  {
+    "id": "q07",
+    "query": "How do I use `field_validator` to validate a single field?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/pydantic/validators.md",
+      "header_path": ["Field validators"]
+    }
+  },
+  {
+    "id": "q08",
+    "query": "What does the `SerializeAsAny` annotation change about subclass serialization?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/pydantic/serialization.md",
+      "header_path": ["Serializing \"as Any\"", "`SerializeAsAny` annotation"]
+    }
+  },
+  {
+    "id": "q09",
+    "query": "What does setting `deprecated` to a string do on a field?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/pydantic/fields.md",
+      "header_path": ["Deprecated fields", "`deprecated` as a string"]
+    }
+  },
+  {
+    "id": "q10",
+    "query": "How do I apply `Strict()` to a single field?",
+    "query_type": "exact",
+    "ground_truth": {
+      "doc": "corpus/pydantic/strict_mode.md",
+      "header_path": ["At the field level", "Using the `Strict()` metadata class"]
+    }
+  },
+  {
+    "id": "q11",
+    "query": "How do I stop the server cleanly without dropping in-flight requests?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Lifecycle.md",
+      "header_path": ["Shutdown Lifecycle"]
+    }
+  },
+  {
+    "id": "q12",
+    "query": "How can I run logic right after the response has been sent to the client?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Hooks.md",
+      "header_path": ["Request/Reply Hooks", "onResponse"]
+    }
+  },
+  {
+    "id": "q13",
+    "query": "How do I serve different handlers on the same URL based on a version header?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Routes.md",
+      "header_path": ["Routes", "Constraints", "Version Constraints"]
+    }
+  },
+  {
+    "id": "q14",
+    "query": "How can I attach extra data to an incoming request for later handlers to read?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Hooks.md",
+      "header_path": ["Using Hooks to Inject Custom Properties"]
+    }
+  },
+  {
+    "id": "q15",
+    "query": "What is the recommended way to convert a model instance into a JSON string?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/pydantic/serialization.md",
+      "header_path": ["Serializing data", "JSON mode"]
+    }
+  },
+  {
+    "id": "q16",
+    "query": "How do I prevent a field's value from being changed after the model is created?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/pydantic/fields.md",
+      "header_path": ["Immutability"]
+    }
+  },
+  {
+    "id": "q17",
+    "query": "How do I resolve a model whose annotations reference a type that is not defined yet?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/pydantic/models.md",
+      "header_path": ["Rebuilding model schema"]
+    }
+  },
+  {
+    "id": "q18",
+    "query": "How do I share one database connection across separately registered plugins?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Encapsulation.md",
+      "header_path": ["Sharing Between Contexts"]
+    }
+  },
+  {
+    "id": "q19",
+    "query": "What does Fastify return when incoming request data fails validation?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/Errors.md",
+      "header_path": ["Errors", "Errors In Fastify", "Errors In Input Data"]
+    }
+  },
+  {
+    "id": "q20",
+    "query": "How can I parse a JSON payload that was truncated partway through?",
+    "query_type": "conceptual",
+    "ground_truth": {
+      "doc": "corpus/pydantic/json.md",
+      "header_path": ["JSON", "Json Parsing", "Partial JSON Parsing"]
+    }
+  }
+]
