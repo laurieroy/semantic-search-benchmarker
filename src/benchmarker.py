@@ -99,9 +99,22 @@ def _resolve_span(
 
 
 def _validate_ground_truth(queries: list[dict], docs: dict[str, str]) -> None:
-    """Resolve every label upfront — before chunking, indexing, or API calls."""
+    """Resolve every label upfront — before chunking, indexing, or API calls.
+
+    Collects all failures and raises once, so every stale label is fixed in
+    a single pass rather than one run at a time.
+    """
+    errors: list[str] = []
     for q in queries:
-        _resolve_span(q["ground_truth"], docs, label=q["id"])
+        try:
+            _resolve_span(q["ground_truth"], docs, label=q["id"])
+        except GroundTruthError as e:
+            errors.append(str(e))
+    if errors:
+        raise GroundTruthError(
+            f"{len(errors)} unresolvable ground-truth label(s):\n  "
+            + "\n  ".join(errors)
+        )
 
 
 def relevant_chunk_ids(

@@ -111,6 +111,22 @@ def test_run_benchmark_rejects_bad_label_before_any_indexing(monkeypatch):
         bm.run_benchmark()
 
 
+def test_validate_ground_truth_reports_every_bad_label_at_once():
+    from src.benchmarker import GroundTruthError, _validate_ground_truth
+
+    queries = [
+        {"id": "q-ok", "ground_truth": {"doc": "doc.md", "header_path": ["Alpha"]}},
+        {"id": "q-bad1", "ground_truth": {"doc": "doc.md", "header_path": ["Nope"]}},
+        {"id": "q-bad2", "ground_truth": {"doc": "gone.md", "header_path": ["Alpha"]}},
+    ]
+    with pytest.raises(GroundTruthError) as exc:
+        _validate_ground_truth(queries, _docs())
+    msg = str(exc.value)
+    assert "2 unresolvable" in msg
+    assert "q-bad1" in msg and "q-bad2" in msg
+    assert "q-ok" not in msg
+
+
 def test_unresolvable_ground_truth_raises():
     from src.benchmarker import GroundTruthError
 
