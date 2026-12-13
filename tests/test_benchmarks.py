@@ -86,6 +86,31 @@ def test_relevant_chunk_ids_doc_scoped():
     assert relevant_chunk_ids(gt, chunks, docs) == set()
 
 
+def test_run_benchmark_rejects_bad_label_before_any_indexing(monkeypatch):
+    import src.benchmarker as bm
+
+    def _no_index(*args, **kwargs):
+        raise AssertionError("index built before ground truth was validated")
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(bm, "load_documents", _docs)
+    monkeypatch.setattr(
+        bm,
+        "load_eval_queries",
+        lambda: [
+            {
+                "id": "q-bad",
+                "query": "anything",
+                "ground_truth": {"doc": "doc.md", "header_path": ["Nope"]},
+            }
+        ],
+    )
+    monkeypatch.setattr(bm, "BM25Index", _no_index)
+    monkeypatch.setattr(bm, "DenseIndex", _no_index)
+    with pytest.raises(bm.GroundTruthError, match="q-bad"):
+        bm.run_benchmark()
+
+
 def test_unresolvable_ground_truth_raises():
     from src.benchmarker import GroundTruthError
 
