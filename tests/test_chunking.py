@@ -28,6 +28,17 @@ def test_fixed_chunks_exact_token_overlap():
         assert _ENC.encode(prev.content)[-8:] == _ENC.encode(nxt.content)[:8]
 
 
+def test_fixed_chunks_never_split_multi_token_characters():
+    # Emoji / rare CJK encode to several tokens each; a window edge that
+    # lands mid-character must not decode to U+FFFD or drop characters.
+    text = "\n".join(f"line {i}: 🦄 龘 ✅ data" for i in range(20))
+    assert any(len(_ENC.encode(ch)) > 1 for ch in "🦄龘")
+    chunks = FixedSizeChunker(chunk_size=5, chunk_overlap=2).chunk(text, "doc.md")
+    for c in chunks:
+        assert "\ufffd" not in c.content, f"split character in {c.chunk_id}"
+        assert c.content in text, f"content not a verbatim span: {c.chunk_id}"
+
+
 def test_fixed_chunker_rejects_overlap_ge_size():
     with pytest.raises(ValueError):
         FixedSizeChunker(chunk_size=10, chunk_overlap=10)

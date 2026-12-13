@@ -79,6 +79,11 @@ class FixedSizeChunker:
     The chunker is structure-agnostic: windows may split sentences, sections,
     or code fences at arbitrary token boundaries. Each chunk still records
     the header path in force at its starting line and its line span.
+
+    Window edges never split a character: when a multi-token character
+    (emoji, rare CJK) straddles an edge, the start moves back and the end
+    moves forward to the nearest character boundary, so a window may exceed
+    ``chunk_size`` (and the overlap may grow) by a few tokens there.
     """
 
     def __init__(self, chunk_size: int = 512, chunk_overlap: int = 50):
@@ -100,13 +105,23 @@ class FixedSizeChunker:
         if not tokens:
             return []
 
+        # boundary[i]: token i starts a new character (not a UTF-8
+        # continuation byte); boundary[len(tokens)] closes the text.
+        boundary = [enc.decode_single_token_bytes(t)[0] & 0xC0 != 0x80 for t in tokens]
+        boundary.append(True)
+
         events = header_events(text)
         step = self.chunk_size - self.chunk_overlap
         chunks: list[DocumentChunk] = []
         for n, start in enumerate(range(0, len(tokens), step)):
-            window = tokens[start : start + self.chunk_size]
-            start_line = token_lines[start]
-            end_line = token_lines[start + len(window) - 1]
+            s, e = start, min(start + self.chunk_size, len(tokens))
+            while not boundary[s]:
+                s -= 1
+            while not boundary[e]:
+                e += 1
+            window = tokens[s:e]
+            start_line = token_lines[s]
+            end_line = token_lines[e - 1]
             chunks.append(
                 DocumentChunk(
                     chunk_id=f"{parent_doc}::fixed-{self.chunk_size}::{n}",
@@ -120,7 +135,7 @@ class FixedSizeChunker:
                     parent_doc=parent_doc,
                 )
             )
-            if start + self.chunk_size >= len(tokens):
+            if e >= len(tokens):
                 break
         return chunks
 
