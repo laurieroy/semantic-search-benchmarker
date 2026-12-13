@@ -28,14 +28,17 @@ load_dotenv()
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
 _EMBED_BATCH = 256
 
-_PUNCT_TABLE = str.maketrans("", "", string.punctuation)
+_PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
 
 
 def tokenize(text: str) -> list[str]:
-    """Shared BM25 tokenizer: lowercase, strip punctuation, whitespace split.
+    """Shared BM25 tokenizer: lowercase, punctuation→space, whitespace split.
 
-    Used identically for corpus documents at ingestion and for queries at
-    search time — never tokenize the two sides differently.
+    Punctuation becomes a separator rather than being deleted, so compound
+    identifiers like ``server.maxRequestsPerSocket`` tokenize to their parts
+    and a query for ``maxRequestsPerSocket`` can match. Used identically for
+    corpus documents at ingestion and for queries at search time — never
+    tokenize the two sides differently.
     """
     return text.lower().translate(_PUNCT_TABLE).split()
 
