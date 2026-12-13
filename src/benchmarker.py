@@ -33,6 +33,10 @@ EVAL_PATH = Path("data/eval_queries.json")
 K_VALUES = (3, 5, 10)
 
 
+class GroundTruthError(LookupError):
+    """A ground-truth label could not be resolved to a corpus section."""
+
+
 def load_documents(corpus_dir: Path = CORPUS_DIR) -> dict[str, str]:
     """Load every Markdown file under ``corpus_dir`` (recursive)."""
     return {
@@ -73,6 +77,33 @@ def _section_span(text: str, header_path: list[str]) -> tuple[int, int] | None:
     return target_line + 1, end + 1
 
 
+def _resolve_span(
+    ground_truth: dict, docs: dict[str, str], label: str = ""
+) -> tuple[int, int]:
+    """Resolve ``doc`` + ``header_path`` to a line span or raise.
+
+    An unresolvable label is a data bug, not a retrieval miss — fail loudly
+    naming the query so stale eval data can never silently corrupt metrics.
+    """
+    where = f"{label}: " if label else ""
+    doc = ground_truth["doc"]
+    if doc not in docs:
+        raise GroundTruthError(f"{where}doc {doc!r} not found in corpus")
+    span = _section_span(docs[doc], ground_truth["header_path"])
+    if span is None:
+        raise GroundTruthError(
+            f"{where}header_path {ground_truth['header_path']!r} "
+            f"not found in {doc!r}"
+        )
+    return span
+
+
+def _validate_ground_truth(queries: list[dict], docs: dict[str, str]) -> None:
+    """Resolve every label upfront — before chunking, indexing, or API calls."""
+    for q in queries:
+        _resolve_span(q["ground_truth"], docs, label=q["id"])
+
+
 def relevant_chunk_ids(
     ground_truth: dict, chunks: list[DocumentChunk], docs: dict[str, str]
 ) -> set[str]:
@@ -81,11 +112,9 @@ def relevant_chunk_ids(
     Ground truth is ``doc`` + ``header_path`` — never chunk indices — so
     relevance is computed per chunking strategy: a chunk is relevant iff it
     belongs to the doc and its line range intersects the section's span.
+    Raises :class:`GroundTruthError` when the label cannot be resolved.
     """
-    span = _section_span(docs[ground_truth["doc"]], ground_truth["header_path"])
-    if span is None:
-        return set()
-    s, e = span
+    s, e = _resolve_span(ground_truth, docs)
     return {
         c.chunk_id
         for c in chunks
@@ -157,6 +186,7 @@ def run_benchmark(ks=K_VALUES) -> list[dict]:
     """Run all 4 configurations over the corpus and eval dataset."""
     docs = load_documents()
     queries = load_eval_queries()
+    _validate_ground_truth(queries, docs)
 
     configs = [
         ("BM25 (fixed-256)", "bm25", "bm25-fixed-256", FixedSizeChunker(256, 50)),
