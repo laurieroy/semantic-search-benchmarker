@@ -1,7 +1,8 @@
 # AI Prompt Log
 
 Model used (self-reported): devin/fusion — scaffold + corpus, Dec 2, 9;
-devin/swe-2-high — config, docs + eval queries, M2 baseline, Dec 12
+devin/swe-2-high — config, docs + eval queries, M2 baseline, Dec 12;
+Claude Opus — M3 audit, Dec 13
 
 ## M1: Environment & data prep
 
@@ -302,5 +303,141 @@ devin/swe-2-high — config, docs + eval queries, M2 baseline, Dec 12
 - None found yet — none could be found, since M2 intentionally ships
   unaudited code. Escapes attributed to M2 will be tallied when the M3
   audit reports.
+
+</details>
+
+## M3: Cross-model audit
+
+<details>
+<summary>M3 log — audit prompts, checklist, findings with snippets</summary>
+
+### Prompts
+
+Audit model: Claude Opus (self-reported), new session — different
+model from M2 (devin/swe-2-high), so the cross-model requirement is
+met. Review only; no `src/` edits. Audited tag `baseline` (`ce39ea9`);
+`git diff baseline -- src/` is empty, so line numbers match the tag.
+
+<details>
+<summary>prompt chain (verbatim)</summary>
+
+> Implement M3 in [work_plan.md] giving the git swtich cmd first
+
+> Go ahead with opus
+
+> I've switched. Add a step, Grab a code snippet of each issue to add
+> to [ai_prompt_log.md] or stop so that i can
+
+</details>
+
+### §4 Step 3 checklist
+
+| Check | Verdict | Evidence |
+|---|---|---|
+| Ground-truth leakage | PASS w/ caveat | `doc` + `header_path` → `_section_span` → line-range intersection (`benchmarker.py:76-95`); no chunk-index dependence. Caveat: a 1-line overlap counts as relevant — generous, but locked in `DESIGN_NOTES.md` → accept |
+| Distance vs similarity inversion | PASS | `hnsw:space: cosine` + unit-normalized vectors; score = `1.0 - dist` (`indexer.py:55,100`) = cosine similarity; Chroma returns ascending distance |
+| BM25 query/doc tokenizer mismatch | PASS on symmetry | one shared `tokenize()` at ingestion (`indexer.py:115`) and query (`indexer.py:123`) — but see F1 |
+| Severed code blocks | PASS (structure-aware) | fence-aware `header_events` (`chunking.py:52-61`) splits only at real headers. Fixed chunker severs fences by design (contrast config) → accept; latent issue = F5 |
+| MRR miss = 0.0 | PASS | `mrr_at_k` slices `r[:k]`; miss → 0.0; empty input → 0.0 (`benchmarker.py:111-122`) |
+
+### Findings
+
+Format: file:line · severity · one-line root cause · verdict. Impact of
+F1–F4 on the M2 figures is a hypothesis until the M4 tests confirm it.
+
+- **F1 — BM25 tokenizer merges compound identifiers** ·
+  `src/indexer.py:31,40` · medium · punctuation is deleted instead of
+  replaced by a space, so `server.maxRequestsPerSocket` (corpus
+  `Server.md:201`) → `servermaxrequestspersocket`,
+  `fastify.decorateReply()` → `fastifydecoratereply`, `Request/Reply` →
+  `requestreply` (verified by running the tokenizer logic); a query
+  token `maxrequestspersocket` cannot match. Plausible contributor to
+  BM25 hit@5 = 0.60. **Fix in M4.**
+
+  ```python
+  _PUNCT_TABLE = str.maketrans("", "", string.punctuation)
+  ...
+      return text.lower().translate(_PUNCT_TABLE).split()
+  ```
+
+- **F2 — Silent ground-truth resolution failure** ·
+  `src/benchmarker.py:85-87,107` · medium · an unresolved
+  `header_path` yields an empty relevant set: the query scores 0 on
+  hit/MRR and is dropped from recall (`if n > 0`) with no warning — a
+  stale label is indistinguishable from a retrieval miss. **Fix in M4.**
+
+  ```python
+      span = _section_span(docs[ground_truth["doc"]], ground_truth["header_path"])
+      if span is None:
+          return set()
+  ...
+      vals = [sum(r[:k]) / n for r, n in zip(ranked_hits, n_relevant) if n > 0]
+  ```
+
+- **F3 — No startup env validation** · `src/indexer.py:26-28,52` ·
+  medium · `EMBEDDING_MODEL` / `OPENAI_API_KEY` are used unvalidated;
+  bad values surface as raw API errors mid-run, not named config errors
+  (violates AGENTS.md "every env var has an invalid-value path").
+  **Fix in M4.**
+
+  ```python
+  load_dotenv()
+
+  EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+  ...
+          self._openai = openai_client or OpenAI()
+  ```
+
+- **F4 — BM25 returns zero-score chunks as hits** ·
+  `src/indexer.py:123-125` · low · top-k `argsort` includes score-0
+  docs, so a query with no term overlap still returns K arbitrary
+  "results". **Fix in M4.**
+
+  ```python
+          scores = self._bm25.get_scores(tokenize(query_text))
+          top = np.argsort(scores)[::-1][:k]
+          return [(self._chunks[i], float(scores[i])) for i in top]
+  ```
+
+- **F5 — Latent nested-fence toggle** · `src/chunking.py:25,54-55` ·
+  low, latent · any leading ` ``` ` toggles fence state, so a
+  4-backtick fence containing ` ``` ` would desync. Corpus has zero
+  4-backtick or `~~~` fences (verified by grep). **Accept.**
+
+  ```python
+  _FENCE_RE = re.compile(r"^\s*```")
+  ...
+          if _FENCE_RE.match(line):
+              in_fence = not in_fence
+  ```
+
+- **F6 — First matching header path wins** ·
+  `src/benchmarker.py:60-65` · low · duplicate header paths resolve to
+  the first occurrence; eval-set paths verified unique in M1.
+  **Accept.**
+
+  ```python
+      for line, level, title in events:
+          stack = [(lvl, t) for lvl, t in stack if lvl < level]
+          stack.append((level, title))
+          if [t for _, t in stack] == header_path:
+              target_line, target_level = line, level
+              break
+  ```
+
+Tally: 4 to fix in M4 (F1–F4), 2 accepted (F5, F6).
+
+### Bugs
+
+- The audit itself found no bugs in its own deliverable (docs-only).
+- F1–F4 are defects found in M2's code — logged here as escapes (see
+  below); each gets its own fix commit in M4 with before/after diffs.
+
+### Escaped defects
+
+- **4 escapes, all originating in M2:** F1 (tokenizer merge), F2
+  (silent ground-truth failure), F3 (no env validation), F4 (zero-score
+  hits). M2 intentionally shipped unaudited code, so these are expected
+  escapes, not gate failures. Fix commits land in M4.
 
 </details>

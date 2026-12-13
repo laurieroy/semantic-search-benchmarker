@@ -60,8 +60,8 @@ Done when:
 | # | Milestone | Spec | Branch | Status | Escapes (by origin) |
 |---|---|---|---|---|---|
 | M1 | Environment & data prep | §4.1 | m1-data | ◐ | |
-| M2 | Untouched AI baseline | §4.2 | m2-baseline | ☐ | |
-| M3 | Cross-model audit — review only | §4.3 | m3-audit | ☐ | |
+| M2 | Untouched AI baseline | §4.2 | m2-baseline | ☐ | 4 (F1–F4) |
+| M3 | Cross-model audit — review only | §4.3 | m3-audit | ◐ | |
 | M4 | Hardening + QA suite | §4.3, §4.5 | m4-tests | ☐ | |
 | M5 | SearchWorkbench UI | §4.4 | m5-ui | ☐ | |
 | M6 | Packaging + README | §5–§7 | m6-packaging | ☐ | |
@@ -106,11 +106,12 @@ truth must exist and stay stable before any code touches it.
 model than M2; if impossible, log it and downgrade confidence.
 **Agent:** audit the baseline against §4 Step 3 plus the AGENTS.md
 invariants. Find and explain; edit nothing.
-- [ ] Ground-truth leakage; cosine distance vs. similarity inversion;
+- [x] Ground-truth leakage; cosine distance vs. similarity inversion;
       BM25 query/document tokenization mismatch; severed code blocks;
       MRR edge cases (missed items score `0.0`)
-- [ ] Each finding: file/line, severity, one-line root cause, verdict
-      (fix in M4 / accept + why). ≥2 to fix; aim for 4.
+- [x] Each finding: file/line, severity, one-line root cause, verdict
+      (fix in M4 / accept + why). ≥2 to fix; aim for 4. — 4 to fix
+      (F1–F4), 2 accepted (F5, F6)
 
 ## M4: Hardening + QA suite
 
