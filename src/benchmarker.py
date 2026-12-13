@@ -17,10 +17,11 @@ from __future__ import annotations
 import difflib
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import numpy as np
+from pydantic import BaseModel
 
 from src.chunking import (
     DocumentChunk,
@@ -37,6 +38,31 @@ K_VALUES = (3, 5, 10)
 
 class GroundTruthError(LookupError):
     """A ground-truth label could not be resolved to a corpus section."""
+
+
+class QueryOutcome(BaseModel):
+    """One query's outcome under one config: first relevant rank or ``None``.
+
+    ``rank`` is the 1-based position of the first relevant hit within the
+    returned top-``max_k`` list; ``None`` means the config missed entirely.
+    ``kind`` is ``"bm25"`` or ``"dense"`` so UI failure analysis never has
+    to parse the display ``config`` name.
+    """
+
+    query_id: str
+    query: str
+    query_type: str
+    config: str
+    kind: str  # "bm25" | "dense"
+    rank: int | None
+    n_relevant: int
+
+
+class BenchmarkReport(BaseModel):
+    """Aggregate metric rows plus per-query outcomes for failure analysis."""
+
+    rows: list[dict]
+    per_query: list[QueryOutcome]
 
 
 def load_documents(corpus_dir: Path = CORPUS_DIR) -> dict[str, str]:
@@ -181,20 +207,33 @@ def mrr_at_k(ranked_hits: list[list[bool]], k: int) -> float:
 
 
 def _evaluate_config(
-    name: str, query_fn, queries: list[dict], chunks, docs, ks=K_VALUES
-) -> list[dict]:
-    """Run all queries against one index and compute metrics per K."""
+    name: str, kind: str, query_fn, queries: list[dict], chunks, docs, ks=K_VALUES
+) -> tuple[list[dict], list[QueryOutcome]]:
+    """Run all queries against one index; metric rows + per-query outcomes."""
     ranked_hits: list[list[bool]] = []
     n_relevant: list[int] = []
     latencies: list[float] = []
+    outcomes: list[QueryOutcome] = []
     max_k = max(ks)
     for q in queries:
         rel = relevant_chunk_ids(q["ground_truth"], chunks, docs)
         t0 = time.perf_counter()
         hits = query_fn(q["query"], max_k)
         latencies.append((time.perf_counter() - t0) * 1000.0)
-        ranked_hits.append([c.chunk_id in rel for c, _ in hits])
+        flags = [c.chunk_id in rel for c, _ in hits]
+        ranked_hits.append(flags)
         n_relevant.append(len(rel))
+        outcomes.append(
+            QueryOutcome(
+                query_id=q["id"],
+                query=q["query"],
+                query_type=q.get("query_type", ""),
+                config=name,
+                kind=kind,
+                rank=next((i + 1 for i, hit in enumerate(flags) if hit), None),
+                n_relevant=len(rel),
+            )
+        )
     rows = []
     for k in ks:
         rows.append(
@@ -208,10 +247,12 @@ def _evaluate_config(
                 "p95_ms": float(np.percentile(latencies, 95)),
             }
         )
-    return rows
+    return rows, outcomes
 
 
-def run_benchmark(ks=K_VALUES) -> list[dict]:
+def run_benchmark(
+    ks=K_VALUES, on_progress: Callable[[str], None] | None = None
+) -> BenchmarkReport:
     """Run all 4 configurations over the corpus and eval dataset."""
     validate_config()
     docs = load_documents()
@@ -226,7 +267,10 @@ def run_benchmark(ks=K_VALUES) -> list[dict]:
     ]
 
     rows: list[dict] = []
+    per_query: list[QueryOutcome] = []
     for name, kind, coll_name, chunker in configs:
+        if on_progress is not None:
+            on_progress(name)
         chunks = [
             c for doc, text in docs.items() for c in chunker.chunk(text, doc)
         ]
@@ -236,16 +280,20 @@ def run_benchmark(ks=K_VALUES) -> list[dict]:
         else:
             index = DenseIndex(collection_name=coll_name)
             index.add(chunks)
-        rows.extend(_evaluate_config(name, index.query, queries, chunks, docs, ks))
-    return rows
+        config_rows, outcomes = _evaluate_config(
+            name, kind, index.query, queries, chunks, docs, ks
+        )
+        rows.extend(config_rows)
+        per_query.extend(outcomes)
+    return BenchmarkReport(rows=rows, per_query=per_query)
 
 
 def main() -> None:
-    rows = run_benchmark()
+    report = run_benchmark()
     header = f"{'config':<22} {'K':>3} {'hit':>6} {'recall':>7} {'mrr':>6} {'p50 ms':>9} {'p95 ms':>9}"
     print(header)
     print("-" * len(header))
-    for r in rows:
+    for r in report.rows:
         print(
             f"{r['config']:<22} {r['k']:>3} {r['hit_rate']:>6.2f} "
             f"{r['recall']:>7.2f} {r['mrr']:>6.2f} "

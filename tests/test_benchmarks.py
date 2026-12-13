@@ -111,6 +111,66 @@ def test_run_benchmark_rejects_bad_label_before_any_indexing(monkeypatch):
         bm.run_benchmark()
 
 
+def test_run_benchmark_reports_per_query_ranks(monkeypatch):
+    import src.benchmarker as bm
+
+    class _FakeIndex:
+        """Content-substring search: deterministic hits, no embedding calls."""
+
+        def __init__(self, *args, **kwargs):
+            self._chunks = []
+
+        def add(self, chunks):
+            self._chunks = list(chunks)
+
+        def query(self, q, k):
+            return [(c, 1.0) for c in self._chunks if q in c.content][:k]
+
+    queries = [
+        {
+            "id": "q-all",
+            "query": "body",
+            "query_type": "exact",
+            "ground_truth": {"doc": "doc.md", "header_path": ["Alpha", "Beta"]},
+        },
+        {
+            "id": "q-gamma",
+            "query": "gamma",
+            "query_type": "conceptual",
+            "ground_truth": {"doc": "doc.md", "header_path": ["Gamma"]},
+        },
+        {
+            "id": "q-miss",
+            "query": "zzq",
+            "query_type": "conceptual",
+            "ground_truth": {"doc": "doc.md", "header_path": ["Alpha"]},
+        },
+    ]
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(bm, "load_documents", _docs)
+    monkeypatch.setattr(bm, "load_eval_queries", lambda: queries)
+    monkeypatch.setattr(bm, "BM25Index", _FakeIndex)
+    monkeypatch.setattr(bm, "DenseIndex", _FakeIndex)
+
+    report = bm.run_benchmark()
+
+    assert len(report.rows) == 12  # 4 configs × 3 K values
+    assert len(report.per_query) == 12  # 4 configs × 3 queries
+    ranks = {(o.query_id, o.config): o.rank for o in report.per_query}
+    # "body" appears in all 3 structure-aware sections; Beta is rank 2.
+    assert ranks[("q-all", "Dense (structure)")] == 2
+    # Fixed chunkers emit one whole-doc chunk over this tiny doc → rank 1.
+    assert ranks[("q-all", "BM25 (fixed-256)")] == 1
+    assert ranks[("q-gamma", "Dense (structure)")] == 1
+    assert ranks[("q-miss", "Dense (structure)")] is None
+    kinds = {o.config: o.kind for o in report.per_query}
+    assert kinds["BM25 (fixed-256)"] == "bm25"
+    assert kinds["Dense (structure)"] == "dense"
+    q_all = next(o for o in report.per_query if o.query_id == "q-all")
+    assert q_all.query_type == "exact"
+    assert q_all.n_relevant >= 1
+
+
 def test_validate_ground_truth_reports_every_bad_label_at_once():
     from src.benchmarker import GroundTruthError, _validate_ground_truth
 
