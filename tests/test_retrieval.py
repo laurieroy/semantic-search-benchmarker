@@ -149,20 +149,27 @@ def test_dense_paraphrase_retrieves_target_top_k(monkeypatch):
     assert add_req["input"] == [c.content for c in chunks]
 
 
+def test_embedding_model_env_is_stripped_in_outgoing_request(monkeypatch):
+    monkeypatch.setenv("EMBEDDING_MODEL", "  text-embedding-3-small \n")
+    fake = _FakeOpenAI({"hello": [1.0, 0.0]})
+    DenseIndex(collection_name="t_strip", openai_client=fake).embed(["hello"])
+    assert fake.embeddings.requests[0]["model"] == "text-embedding-3-small"
+
+
 def test_validate_config_missing_api_key_raises(monkeypatch):
-    from src.indexer import validate_config
+    from src.indexer import ConfigError, validate_config
 
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+    with pytest.raises(ConfigError, match="OPENAI_API_KEY"):
         validate_config()
 
 
 def test_validate_config_blank_model_raises(monkeypatch):
-    from src.indexer import validate_config
+    from src.indexer import ConfigError, validate_config
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("EMBEDDING_MODEL", "")
-    with pytest.raises(ValueError, match="EMBEDDING_MODEL"):
+    with pytest.raises(ConfigError, match="EMBEDDING_MODEL"):
         validate_config()
 
 

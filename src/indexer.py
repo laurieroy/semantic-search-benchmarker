@@ -35,7 +35,7 @@ class ConfigError(ValueError):
 
 def _embedding_model() -> str:
     """Resolved embedding model name — env-driven, read at call time."""
-    return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+    return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL).strip()
 
 
 def validate_config() -> None:
@@ -44,7 +44,7 @@ def validate_config() -> None:
         raise ConfigError(
             "OPENAI_API_KEY is not set — add it to .env (see .env.example)"
         )
-    if not _embedding_model().strip():
+    if not _embedding_model():
         raise ConfigError(
             "EMBEDDING_MODEL is set but empty — unset it to use the default"
         )
