@@ -49,7 +49,8 @@ def validate_config() -> None:
             "EMBEDDING_MODEL is set but empty — unset it to use the default"
         )
 
-_PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
+_SEPARATORS = string.punctuation.replace("_", "")
+_PUNCT_TABLE = str.maketrans(_SEPARATORS, " " * len(_SEPARATORS))
 
 
 def tokenize(text: str) -> list[str]:
@@ -57,11 +58,15 @@ def tokenize(text: str) -> list[str]:
 
     Punctuation becomes a separator rather than being deleted, so compound
     identifiers like ``server.maxRequestsPerSocket`` tokenize to their parts
-    and a query for ``maxRequestsPerSocket`` can match. Used identically for
+    and a query for ``maxRequestsPerSocket`` can match. Underscore is kept,
+    so snake_case identifiers like ``field_validator`` stay one exact token
+    instead of dissolving into common words; leading/trailing underscores
+    (Markdown ``_emphasis_``, dunders) are stripped. Used identically for
     corpus documents at ingestion and for queries at search time — never
     tokenize the two sides differently.
     """
-    return text.lower().translate(_PUNCT_TABLE).split()
+    tokens = (t.strip("_") for t in text.lower().translate(_PUNCT_TABLE).split())
+    return [t for t in tokens if t]
 
 
 class DenseIndex:

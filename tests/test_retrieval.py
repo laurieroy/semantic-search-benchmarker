@@ -52,6 +52,28 @@ def test_bm25_ranks_rare_identifier_first():
     assert hits[0][0].chunk_id == "flag"
 
 
+def test_tokenize_keeps_snake_case_joined():
+    from src.indexer import tokenize
+
+    assert tokenize("Use `@field_validator`.") == ["use", "field_validator"]
+    # Markdown _emphasis_ and dunder edges must not glue "_" onto words.
+    assert tokenize("The _root context_ and __proto__") == [
+        "the", "root", "context", "and", "proto",
+    ]
+
+
+def test_bm25_snake_case_identifier_beats_common_word_decoy():
+    chunks = _BM25_CHUNKS + [
+        _chunk("fv", "Use field_validator for a single field."),
+        _chunk(
+            "decoy",
+            "Each field has a validator; the field validator checks every field.",
+        ),
+    ]
+    hits = _bm25(chunks).query("field_validator", k=3)
+    assert hits[0][0].chunk_id == "fv"
+
+
 def test_bm25_no_term_overlap_returns_empty():
     hits = _bm25().query("zzq qvqx nonexistent", k=3)
     assert hits == []
