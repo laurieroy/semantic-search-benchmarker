@@ -19,6 +19,7 @@ import json
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel
@@ -53,7 +54,7 @@ class QueryOutcome(BaseModel):
     query: str
     query_type: str
     config: str
-    kind: str  # "bm25" | "dense"
+    kind: Literal["bm25", "dense"]
     rank: int | None
     n_relevant: int
 
