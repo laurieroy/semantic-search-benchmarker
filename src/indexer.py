@@ -150,7 +150,8 @@ class BM25Index:
         if self._bm25 is None:
             return []
         scores = self._bm25.get_scores(tokenize(query_text))
-        top = np.argsort(scores)[::-1][:k]
+        # Stable descending sort: tied scores keep insertion order.
+        top = np.argsort(-scores, kind="stable")[:k]
         # A zero score means no term overlap — return [] rather than K
         # arbitrary chunks masquerading as hits.
         return [(self._chunks[i], float(scores[i])) for i in top if scores[i] > 0]

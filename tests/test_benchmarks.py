@@ -31,6 +31,14 @@ def test_mrr_at_k():
     assert mrr_at_k([], 5) == 0.0
 
 
+def test_metrics_with_multiple_relevant_in_top_k():
+    # Several relevant items in top-K: hit counts once, MRR uses the first.
+    ranked = [[True, True, False], [False, True, True]]
+    assert hit_rate_at_k(ranked, 3) == 1.0
+    assert mrr_at_k(ranked, 3) == pytest.approx((1.0 + 0.5) / 2)
+    assert recall_at_k(ranked, [2, 3], 3) == pytest.approx((1.0 + 2 / 3) / 2)
+
+
 def test_recall_at_k():
     ranked = [[True, False], [False, True]]
     assert recall_at_k(ranked, [2, 1], 2) == pytest.approx(0.75)

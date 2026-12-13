@@ -74,6 +74,16 @@ def test_bm25_snake_case_identifier_beats_common_word_decoy():
     assert hits[0][0].chunk_id == "fv"
 
 
+def test_bm25_tied_scores_keep_insertion_order():
+    chunks = _BM25_CHUNKS + [
+        _chunk("t1", "zeta marker text"),
+        _chunk("t2", "zeta marker text"),
+    ]
+    hits = _bm25(chunks).query("zeta", k=2)
+    assert hits[0][1] == hits[1][1]
+    assert [c.chunk_id for c, _ in hits] == ["t1", "t2"]
+
+
 def test_bm25_no_term_overlap_returns_empty():
     hits = _bm25().query("zzq qvqx nonexistent", k=3)
     assert hits == []
