@@ -146,4 +146,6 @@ class BM25Index:
             return []
         scores = self._bm25.get_scores(tokenize(query_text))
         top = np.argsort(scores)[::-1][:k]
-        return [(self._chunks[i], float(scores[i])) for i in top]
+        # A zero score means no term overlap — return [] rather than K
+        # arbitrary chunks masquerading as hits.
+        return [(self._chunks[i], float(scores[i])) for i in top if scores[i] > 0]
