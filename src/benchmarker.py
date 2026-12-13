@@ -26,7 +26,7 @@ from src.chunking import (
     StructureAwareChunker,
     header_events,
 )
-from src.indexer import BM25Index, DenseIndex
+from src.indexer import BM25Index, DenseIndex, validate_config
 
 CORPUS_DIR = Path("corpus")
 EVAL_PATH = Path("data/eval_queries.json")
@@ -184,6 +184,7 @@ def _evaluate_config(
 
 def run_benchmark(ks=K_VALUES) -> list[dict]:
     """Run all 4 configurations over the corpus and eval dataset."""
+    validate_config()
     docs = load_documents()
     queries = load_eval_queries()
     _validate_ground_truth(queries, docs)

@@ -25,8 +25,29 @@ from src.chunking import DocumentChunk
 
 load_dotenv()
 
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 _EMBED_BATCH = 256
+
+
+class ConfigError(ValueError):
+    """Invalid or missing environment configuration."""
+
+
+def _embedding_model() -> str:
+    """Resolved embedding model name — env-driven, read at call time."""
+    return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+
+
+def validate_config() -> None:
+    """Fail fast with named errors when required env vars are invalid."""
+    if not (os.getenv("OPENAI_API_KEY") or "").strip():
+        raise ConfigError(
+            "OPENAI_API_KEY is not set — add it to .env (see .env.example)"
+        )
+    if not _embedding_model().strip():
+        raise ConfigError(
+            "EMBEDDING_MODEL is set but empty — unset it to use the default"
+        )
 
 _PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
 
@@ -64,7 +85,7 @@ class DenseIndex:
         vectors: list[list[float]] = []
         for i in range(0, len(texts), _EMBED_BATCH):
             resp = self._openai.embeddings.create(
-                model=EMBEDDING_MODEL, input=texts[i : i + _EMBED_BATCH]
+                model=_embedding_model(), input=texts[i : i + _EMBED_BATCH]
             )
             vectors.extend(d.embedding for d in resp.data)
         arr = np.array(vectors, dtype=np.float32)
