@@ -62,7 +62,7 @@ Done when:
 | M1 | Environment & data prep | §4.1 | m1-data | ◐ | |
 | M2 | Untouched AI baseline | §4.2 | m2-baseline | ☐ | 4 (F1–F4) |
 | M3 | Cross-model audit — review only | §4.3 | m3-audit | ◐ | |
-| M4 | Hardening + QA suite | §4.3, §4.5 | m4-tests | ☐ | |
+| M4 | Hardening + QA suite | §4.3, §4.5 | m4-tests | ◐ | |
 | M5 | SearchWorkbench UI | §4.4 | m5-ui | ☐ | |
 | M6 | Packaging + README | §5–§7 | m6-packaging | ☐ | |
 | M7 | Video + submission | §6 | main | ☐ | |
@@ -118,13 +118,13 @@ invariants. Find and explain; edit nothing.
 **Why:** the metric and retrieval code is the graded core and is testable
 without a live model. Seams: `chunking`, `indexer`, `search`,
 `benchmarker` public functions.
-- [ ] `test_chunking.py`: fixed-size token overlap integrity; intact
+- [x] `test_chunking.py`: fixed-size token overlap integrity; intact
       Markdown code fences in structure-aware chunks
-- [ ] `test_retrieval.py`: BM25 ranks an exact rare identifier at rank 1;
+- [x] `test_retrieval.py`: BM25 ranks an exact rare identifier at rank 1;
       dense retrieves a zero-keyword conceptual paraphrase in top-K
-- [ ] `test_benchmarks.py`: deterministic mock rankings verify Hit Rate
+- [x] `test_benchmarks.py`: deterministic mock rankings verify Hit Rate
       and MRR math
-- [ ] Audit findings fixed, one commit each; ≥2 real fixes with
+- [x] Audit findings fixed, one commit each; ≥2 real fixes with
       before/after diffs logged (spec requirement)
 
 **Real input:** benchmark runs end-to-end against the real corpus and

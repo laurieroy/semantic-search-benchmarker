@@ -2,7 +2,8 @@
 
 Model used (self-reported): devin/fusion — scaffold + corpus, Dec 2, 9;
 devin/swe-2-high — config, docs + eval queries, M2 baseline, Dec 12;
-Claude Opus — M3 audit, Dec 13
+Claude Opus — M3 audit, Dec 13;
+devin/swe-2-high — M4 tests + fixes, Dec 13
 
 ## M1: Environment & data prep
 
@@ -439,5 +440,185 @@ Tally: 4 to fix in M4 (F1–F4), 2 accepted (F5, F6).
   (silent ground-truth failure), F3 (no env validation), F4 (zero-score
   hits). M2 intentionally shipped unaudited code, so these are expected
   escapes, not gate failures. Fix commits land in M4.
+
+</details>
+
+## M4: Hardening + QA suite
+
+<details>
+<summary>M4 log — test suite, F1–F4 fixes, real-run figures</summary>
+
+### Prompts
+
+1. Milestone prompt (verbatim — devin/swe-2-high):
+   <details>
+   <summary>prompt</summary>
+
+   > Implement M4
+
+   </details>
+
+   Design-checkpoint answers before first test (user multi-select):
+   F2 = "Raise named error" (after asking for implications); F3 =
+   "Separate config fn" (`validate_config()` at `run_benchmark` start);
+   independent review = "Separate session" (user runs it).
+
+2. Commit-hygiene corrections (verbatim — devin/swe-2-high):
+   <details>
+   <summary>prompts</summary>
+
+   > stop. i'll uncommit and do each singly
+
+   > M4: also log the fixes from the last 4 commits
+
+   </details>
+
+### Raw output / audit notes
+
+- 18 tests across `tests/test_chunking.py`, `test_retrieval.py`,
+  `test_benchmarks.py`, written red-first against the baseline: 6 red
+  (F1 compound identifier, F2 unresolvable ground truth, F3 ×3
+  `validate_config` import errors, F4 zero-score hits), 12 green on
+  already-correct seams (chunk overlap, fence integrity, dense
+  paraphrase via scripted fake embeddings client, metric math).
+- Dense paraphrase test uses a scripted fake `embeddings.create` that
+  records the real outgoing request through `DenseIndex.embed` (model +
+  input batch) — no API key, no network; ephemeral `chromadb.Client()`.
+- Fixes landed one commit each: F1 `2f29fda`, F2 `636766b`,
+  F3 `df90f41`, F4 `8faf941` (after two staging races — see Bugs).
+
+#### F1 — BM25 tokenizer merges compound identifiers · `src/indexer.py` · `2f29fda`
+
+Before:
+
+```python
+_PUNCT_TABLE = str.maketrans("", "", string.punctuation)
+```
+
+After:
+
+```python
+_PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
+```
+
+Punctuation becomes a separator: `server.maxRequestsPerSocket` →
+`server maxrequestspersocket`. Red→green:
+`test_bm25_ranks_compound_identifier_first` (baseline ranked a TLS doc
+over the target).
+
+#### F2 — silent ground-truth resolution failure · `src/benchmarker.py` · `636766b`
+
+Before:
+
+```python
+    span = _section_span(docs[ground_truth["doc"]], ground_truth["header_path"])
+    if span is None:
+        return set()
+```
+
+After: `GroundTruthError(LookupError)`; shared `_resolve_span` raises
+on missing doc / unresolved path; `_validate_ground_truth` resolves all
+labels in `run_benchmark` before chunking, indexing, or API calls —
+fail fast, no spend.
+
+```python
+    s, e = _resolve_span(ground_truth, docs)
+```
+
+#### F3 — no startup env validation · `src/indexer.py`, `src/benchmarker.py` · `df90f41`
+
+Before:
+
+```python
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+```
+
+After: `ConfigError(ValueError)`; `validate_config()` raises named
+errors for unset/blank `OPENAI_API_KEY` and blank `EMBEDDING_MODEL`;
+`_embedding_model()` reads env lazily at call time (monkeypatchable,
+and consistent with `load_dotenv()` at import); `run_benchmark` calls
+`validate_config()` first.
+
+#### F4 — BM25 returns zero-score chunks as hits · `src/indexer.py` · `8faf941`
+
+Before:
+
+```python
+        return [(self._chunks[i], float(scores[i])) for i in top]
+```
+
+After:
+
+```python
+        return [(self._chunks[i], float(scores[i])) for i in top if scores[i] > 0]
+```
+
+### Boundary review notes (agent-run pre-merge; full checklist per skill)
+
+- `string.punctuation` is ASCII-only — em-dashes/curly quotes stay
+  joined to tokens; symmetric on both sides → no query/doc asymmetry,
+  coverage gap only. Accept.
+- Post-F4, queries matching only negative-idf terms can return `[]` —
+  no informative overlap is arguably correct. Accept.
+- Malformed eval entries (missing `id`/`ground_truth` keys) raise a
+  bare `KeyError` naming the key, not the entry — adjacent to F2;
+  flagged, out of scope for this milestone.
+- `BM25Index.add` rebuilds the index per call — fine one-shot; if M5's
+  UI ever calls it incrementally it's O(n²). Latent note.
+- `DenseIndex` built without `validate_config` surfaces raw
+  `OpenAIError` on a missing key — M5 should call `validate_config()`
+  or catch for friendly display.
+- camelCase compounds unchanged: query `decorateReply` still won't
+  match doc tokens `decorate`+`reply` — same as baseline, not a
+  regression.
+
+### Real run (post-fix)
+
+`uv run python -m src.benchmarker` on the real corpus + 20-query eval
+set at `8faf941` — clean exit, `GroundTruthError`/`validate_config`
+pre-flight passed silently:
+
+| config | K | hit | recall | mrr | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|
+| BM25 (fixed-256) | 3 | 0.60 | 0.35 | 0.51 | 0.5 | 0.7 |
+| BM25 (fixed-256) | 5 | 0.60 | 0.40 | 0.51 | 0.5 | 0.7 |
+| BM25 (fixed-256) | 10 | 0.70 | 0.49 | 0.52 | 0.5 | 0.7 |
+| Dense (fixed-256) | 3 | 0.90 | 0.58 | 0.82 | 208.0 | 651.1 |
+| Dense (fixed-256) | 5 | 0.95 | 0.61 | 0.83 | 208.0 | 651.1 |
+| Dense (fixed-256) | 10 | 1.00 | 0.81 | 0.83 | 208.0 | 651.1 |
+| Dense (fixed-1024) | 3 | 0.90 | 0.80 | 0.82 | 194.4 | 285.3 |
+| Dense (fixed-1024) | 5 | 0.95 | 0.90 | 0.83 | 194.4 | 285.3 |
+| Dense (fixed-1024) | 10 | 1.00 | 0.98 | 0.83 | 194.4 | 285.3 |
+| Dense (structure) | 3 | 0.95 | 0.93 | 0.79 | 212.9 | 307.9 |
+| Dense (structure) | 5 | 1.00 | 0.97 | 0.80 | 212.9 | 307.9 |
+| Dense (structure) | 10 | 1.00 | 0.97 | 0.80 | 212.9 | 307.9 |
+
+Deltas vs M2 baseline @5: BM25 mrr 0.48→0.51 (+0.03), hit 0.60→0.60,
+recall 0.41→0.40 — F1 confirmed as a real bug (the red test proved the
+term couldn't match), but on the real corpus it lifts ranking quality
+inside top-5 rather than adding hits; the M3 hypothesis that F1 drove
+the low hit rate is only partially supported. Dense configs unchanged
+(dense path untouched). Dense-256 p95 908→651 — first-run API warmup
+smoothed.
+
+### Bugs
+
+- **Staging race 1 (process):** the tests commit `752ff3d` bundled the
+  F1 `indexer.py` fix — it was still staged when the commit ran. User
+  reset and re-committed singly (`f8c807b` tests, `2f29fda` F1).
+  Root cause: `git add` batched files while the agent was mid-edit on
+  the same file. No code defect.
+- **Staging race 2 (process):** the F3 commit `0bde432` bundled F4 —
+  the F4 edit landed in the working tree while the F3 commit ran.
+  User reset (`git reset --mixed HEAD~1`), staged F3 hunks via
+  `git add -p` (y,y,n), committed singly (`df90f41`, `8faf941`). Same
+  root cause; process slip, not a code defect. Lesson: the agent holds
+  same-file edits until the prior commit lands.
+
+### Escaped defects
+
+- None found (suite + boundary review green). Independent review
+  pending in user's separate session — escapes found there will be
+  tallied against M4.
 
 </details>
