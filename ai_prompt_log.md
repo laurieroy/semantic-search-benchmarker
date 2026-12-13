@@ -894,3 +894,108 @@ first dense config to run, consistent with warmup — still unmeasured.
 
 </details>
 
+
+## M5: SearchWorkbench UI (`src/app.py`)
+
+<details>
+<summary>M5 log — UI, R7 verified+fixed, per-query report, browser QA</summary>
+
+### Prompts
+
+1. Milestone prompt (verbatim — devin/swe-2-high):
+   <details>
+   <summary>prompt</summary>
+
+   > Implement m5
+
+   </details>
+
+   Design-checkpoint answers before first test (user multi-select):
+   comparator = "Strategy selector, both engines" (BM25 and Dense over
+   the same user-picked chunk set); benchmark API = "Report object
+   return" (`run_benchmark -> BenchmarkReport`); test scope = "Helper
+   unit tests + AppTest smoke".
+
+### Raw output / audit notes
+
+- R7 **verified real** before writing app code. Probe (read-only, no
+  repo writes): two `chromadb.Client()` instances share one in-process
+  ephemeral system (`list_collections` from the second sees the first's
+  collection → `SHARED`); chromadb 1.5.9 `add` on a duplicate id
+  silently overwrites instead of raising. Failure mode in-app: a second
+  `run_benchmark` (or a UI index reusing a benchmark collection name)
+  queries a collection containing another instance's docs →
+  `self._chunks[cid]` `KeyError`. Reproduced deterministically by the
+  new regression test: two `DenseIndex` with `collection_name="shared"`
+  → `KeyError: 'b1'`. Fix: `DenseIndex` suffixes each collection name
+  with `uuid4().hex[:8]` — private collection per instance, callers
+  unchanged. Red→green:
+  `test_dense_indexes_with_same_name_are_isolated`.
+- `run_benchmark` now returns `BenchmarkReport{rows, per_query}`;
+  `_evaluate_config` surfaces the first-relevant rank it already
+  computed as `QueryOutcome{query_id, query, query_type, config, kind,
+  rank, n_relevant}`. `kind` ("bm25"/"dense") exists so the UI never
+  parses display names. Optional `on_progress(name)` callback drives
+  `st.status` updates. `main()` updated; existing tests untouched and
+  still green.
+- `src/app.py`: two tabs — Live comparator (strategy selector →
+  `st.cache_resource`'d `SearchEngine` over identical chunk sets,
+  K slider, side-by-side results, score labels + per-backend latency,
+  `<mark>` highlights on `html.escape`d content inside the only
+  `unsafe_allow_html` call) and Benchmark dashboard (Run Benchmark →
+  `st.status` progress → metrics `st.dataframe` + `st.bar_chart` per
+  metric colored by K + `failure_rows` per-query table + win/loss
+  expanders with `query_type`-keyed explanations). `ConfigError` →
+  warning + BM25-only degraded mode; other exceptions → named
+  `st.error`, never `st.exception`.
+- `highlight_terms` reuses the shared `tokenize`, so marks are exactly
+  BM25's match set; whole-token lookarounds keep `json` from marking
+  inside `jsonschema`.
+
+### Boundary review (agent-run, pre-merge; checklist per skill)
+
+- Lifecycle: private collections per instance; `add` embeds fully
+  before `collection.add` (no partial index on API failure);
+  `cache_resource` does not cache exceptions → retry is clean.
+- Sanitized boundary: content escaped before `<mark>` injection;
+  `unsafe_allow_html` only on the escaped wrapper.
+- K-cutoff: `failure_rows` normalizes `rank > k` → `None` before
+  classifying — table and winner label can't disagree.
+- Accepted notes (not fixed): query token `amp`/`lt` can mark inside
+  escaped entities (cosmetic); malformed eval entry missing `id`/
+  `query` surfaces as raw `KeyError` → `Benchmark failed: 'id'`
+  (eval file is ours).
+
+### Browser QA (agent-driven, Devin browser tools; no terminal)
+
+- Exact query (`maxRequestsPerSocket`): BM25 #1 `corpus/Server.md`
+  @ 21.1 in 5.9 ms; dense @ 547 ms — latency contrast visible.
+- Conceptual query (q11 shutdown): dense retrieved `corpus/Lifecycle.md`
+  at rank 2 under structure-aware; BM25 missed it top-5 under both
+  chunkings (consistent with M4 hit@5 = 0.95 residual).
+- Strategy selector rebuilds both engines; 114 `<mark>` nodes rendered
+  in expanded results; header paths shown per hit.
+- Run Benchmark: `st.status` showed per-config progress; 12-row table
+  matches M4 figures; 10 chart canvases; failure panel — Dense wins 11
+  (all 6 conceptual + 4 exact), BM25 wins 0, rest ties/misses. 0 is
+  expected: winner needs a strictly better rank, and dense ties or
+  beats BM25 on every easy exact query. No tracebacks in the DOM.
+
+### Bugs
+
+- **AppTest path resolution (own bug, caught by suite):**
+  `AppTest.from_file("src/app.py")` → `FileNotFoundError` —
+  AppTest resolves relative paths against the *calling test file*, not
+  CWD. Root cause: wrong base-dir assumption. Fixed in the same commit
+  (`APP_PATH = Path(__file__).resolve().parent.parent / "src/app.py"`).
+- **Process deviation (own, minor):** ran `.venv/bin/python` probes
+  and one `pytest` invocation during verification instead of handing
+  them to the user; flagged, commands were read-only and reproduced.
+
+### Escaped defects
+
+- None yet. R7 was a known M4 open note verified and fixed in M5 —
+  logged by origin (indexer/baseline). Independent review pending
+  before merge.
+
+</details>

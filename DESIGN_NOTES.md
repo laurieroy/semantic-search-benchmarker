@@ -40,3 +40,19 @@ isn't required by anything in the stack).
   would split a multi-token character grows by a few tokens instead —
   no U+FFFD, no dropped characters, and every chunk stays a verbatim
   span; the small overshoot is irrelevant against the 8191-token limit.
+
+## M5 decisions
+
+- **Comparator runs both engines over one user-picked chunking:** the
+  BM25-vs-Dense side-by-side stays apples-to-apples and also demos the
+  chunking dimension; strategy switch rebuilds once per strategy
+  (`st.cache_resource`).
+- **`run_benchmark` returns a `BenchmarkReport`:** per-query ranks were
+  already computed inside `_evaluate_config` and thrown away — the
+  report surfaces them for failure analysis instead of duplicating
+  metric math in the UI.
+- **Every `DenseIndex` gets a uuid-suffixed collection (R7):** ephemeral
+  `chromadb.Client()`s share one in-process system and chroma 1.5.9
+  silently overwrites duplicate ids, so same-named collections leaked
+  chunks across instances (verified `KeyError: 'b1'`). Uniqueness lives
+  inside `DenseIndex` — callers keep passing semantic names.
