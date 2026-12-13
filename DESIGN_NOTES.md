@@ -29,3 +29,10 @@ isn't required by anything in the stack).
   line-range-intersection rule, so chunk metadata must carry line
   numbers; header paths are doc-scoped because names repeat across
   files.
+
+## M4 decisions
+
+- **BM25 tokenizer keeps `_` joined:** snake_case identifiers
+  (`field_validator`, `validate_call`) stay exact tokens instead of
+  dissolving into common words; all other punctuation splits so
+  `server.maxRequestsPerSocket` still matches its parts.
