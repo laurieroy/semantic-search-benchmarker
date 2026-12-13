@@ -631,6 +631,18 @@ decision; no `src/` or `tests/` edits in this pass.
   fence tracking deleted from `header_events` — spec Test 2 unproven.
   Root cause: fixture never puts a column-0 `# ...` inside a fence.
   **Escape (M4) — fix on `fixes`.**
+
+  ````python
+  # tests/test_chunking.py — fixture fence
+    ```python {group="x"}
+    def example():
+        # not a header
+        return 1
+    ```
+
+  # src/chunking.py:22 — header regex anchors # at column 0
+  _HEADER_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+  ````
 - **R2 — F1 fix splits snake_case** · `src/indexer.py:52` · medium ·
   `_` is in `string.punctuation`, so `field_validator` →
   `field validator`, `@validate_call` → `validate call` (eval q06/q07)
@@ -638,6 +650,15 @@ decision; no `src/` or `tests/` edits in this pass.
   0.60. `test_bm25_ranks_rare_identifier_first` passes only because the
   4-chunk toy corpus lacks "custom"/"config". Root cause: separator set
   over-broad. **Escape (M4) — fix on `fixes`.**
+
+  ```python
+  # src/indexer.py:52 — string.punctuation includes "_"
+  _PUNCT_TABLE = str.maketrans(string.punctuation, " " * len(string.punctuation))
+  ...
+      return text.lower().translate(_PUNCT_TABLE).split()
+
+  # tokenize("field_validator") -> ["field", "validator"]
+  ```
 - **R3 — no ties test** · `tests/test_benchmarks.py` · spec Test 5
   requires "missed ranks and ties"; BM25 `np.argsort(...)[::-1]` tie
   order is unstable. **Open gap.**
