@@ -65,6 +65,28 @@ def test_structure_aware_never_splits_code_fence():
         assert n_fences % 2 == 0, f"severed fence in {c.chunk_id}"
 
 
+_COLUMN0_COMMENT_DOC = """\
+# Guide
+
+## Install
+
+```bash
+# install deps
+pip install example
+```
+
+Done.
+"""
+
+
+def test_column0_comment_inside_fence_is_not_a_header():
+    chunks = StructureAwareChunker().chunk(_COLUMN0_COMMENT_DOC, "doc.md")
+    assert all("install deps" not in c.metadata["header_path"] for c in chunks)
+    install = next(c for c in chunks if c.metadata["header_path"] == ["Guide", "Install"])
+    assert "# install deps" in install.content and "```" in install.content
+    assert sum(1 for line in install.content.splitlines() if _FENCE_RE.match(line)) == 2
+
+
 def test_headers_inside_fences_do_not_split():
     chunks = StructureAwareChunker().chunk(_FENCED_DOC, "doc.md")
     paths = [t for c in chunks for t in c.metadata["header_path"]]
