@@ -6,7 +6,7 @@ WORKDIR /app
 # installed via uv_build, which reads readme = "README.md" from pyproject.
 COPY pyproject.toml uv.lock .python-version README.md ./
 COPY src/ src/
-RUN uv sync --locked --no-cache
+RUN uv sync --locked --no-cache --no-dev
 
 COPY corpus/ corpus/
 COPY data/ data/

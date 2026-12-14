@@ -73,9 +73,10 @@ uv run python -m src.benchmarker       # print the benchmark table
 docker compose up --build              # → http://localhost:8501
 ```
 
-The image installs locked deps via `uv sync --locked`; `.env` is injected
-at runtime through `env_file` and is excluded from the image by
-`.dockerignore`.
+The image installs locked runtime deps via `uv sync --locked --no-dev`;
+`.env` is injected at runtime through `env_file` and is excluded from the
+image by `.dockerignore`. Requires Docker Compose v2.24+ (for
+`env_file.required`).
 
 ### Streamlit Community Cloud
 
@@ -83,7 +84,7 @@ at runtime through `env_file` and is excluded from the image by
 regenerate after dependency changes:
 
 ```bash
-uv export --locked --format requirements-txt -o requirements.txt
+uv export --locked --format requirements-txt --no-emit-project --no-dev -o requirements.txt
 ```
 
 Deploy steps: push this repo to GitHub → [share.streamlit.io](https://share.streamlit.io)

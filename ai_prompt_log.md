@@ -1125,11 +1125,30 @@ first dense config to run, consistent with warmup — still unmeasured.
   count exceeds the content's own optimal encoding. `n_tokens` must
   describe the chunk content an embedder actually sees →
   `len(enc.encode(content))`, matching `StructureAwareChunker`.
-  (pending commit)
+  Fixed `9c01336`.
+
+### Independent review (`code-review` skill — two parallel axes)
+
+- **Standards:** flagged hard-coded `DEFAULT_EMBEDDING_MODEL` (pre-existing
+  since M2, env-overridable, documented — the deliberate design; accept)
+  and `pytest` in runtime deps shipping into image + requirements.txt.
+  Judgement calls accepted: broad `except` in the secrets bridge (still
+  funnels to named `ConfigError`), per-call `get_encoding` (tiktoken
+  caches), `encode(content)` at two sites (same semantic, different
+  inputs).
+- **Spec:** Python 3.13 satisfies "3.11+" (M1 lock); TODO placeholders
+  are M7 scope; `-e .` in requirements.txt means a `uv_build` build step
+  on Cloud — works but fragile.
+- **Review fixes:** `pytest` → `[dependency-groups] dev` + Dockerfile
+  `uv sync --no-dev` (image and Cloud install drop the test tool);
+  `requirements.txt` re-exported with `--no-emit-project --no-dev`
+  (Cloud needs no build step — `sys.path` shim covers `src` imports);
+  README documents the Compose ≥ v2.24 floor for `env_file.required`.
+- Author email in pyproject flagged again — pre-existing, logged in M1.
 
 ### Escaped defects
 
-- None yet — the README.md build failure was caught during M6's own
-  verification, before DoD.
+- None — the README.md build failure, the `n_tokens` inflation bug, and
+  the review findings were all caught during M6, before DoD.
 
 </details>
