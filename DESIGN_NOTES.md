@@ -56,3 +56,10 @@ isn't required by anything in the stack).
   silently overwrites duplicate ids, so same-named collections leaked
   chunks across instances (verified `KeyError: 'b1'`). Uniqueness lives
   inside `DenseIndex` — callers keep passing semantic names.
+
+## M6 decisions
+
+- **Packaging: both paths** — Dockerfile + compose for the
+  self-contained demo *and* `requirements.txt` + `st.secrets`→env bridge
+  for Streamlit Cloud; the cloud path carries the submission URL and the
+  prep was cheap either way.
