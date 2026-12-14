@@ -33,6 +33,7 @@ class DocumentChunk(BaseModel):
       * ``header_path``: list[str] — ancestor header titles, deepest last.
       * ``start_line`` / ``end_line``: 1-based line span in ``parent_doc``.
       * ``strategy``: which chunker produced this chunk.
+      * ``n_tokens``: ``cl100k_base`` token count of ``content``.
     """
 
     chunk_id: str
@@ -122,15 +123,17 @@ class FixedSizeChunker:
             window = tokens[s:e]
             start_line = token_lines[s]
             end_line = token_lines[e - 1]
+            content = enc.decode(window)
             chunks.append(
                 DocumentChunk(
                     chunk_id=f"{parent_doc}::fixed-{self.chunk_size}::{n}",
-                    content=enc.decode(window),
+                    content=content,
                     metadata={
                         "header_path": _path_at(events, start_line - 1),
                         "start_line": start_line,
                         "end_line": end_line,
                         "strategy": f"fixed-{self.chunk_size}",
+                        "n_tokens": len(enc.encode(content)),
                     },
                     parent_doc=parent_doc,
                 )
@@ -151,6 +154,7 @@ class StructureAwareChunker:
 
     def chunk(self, text: str, parent_doc: str) -> list[DocumentChunk]:
         """Split ``text`` into one chunk per Markdown section."""
+        enc = tiktoken.get_encoding(_ENCODING)
         lines = text.splitlines()
         events = header_events(text)
         events_by_line = {line: (lvl, t) for line, lvl, t in events}
@@ -176,6 +180,7 @@ class StructureAwareChunker:
                         "start_line": start + 1,
                         "end_line": end + 1,
                         "strategy": "structure",
+                        "n_tokens": len(enc.encode(content)),
                     },
                     parent_doc=parent_doc,
                 )

@@ -118,6 +118,7 @@ class DenseIndex:
                     "end_line": c.metadata.get("end_line", 0),
                     "header_path": json.dumps(c.metadata.get("header_path", [])),
                     "strategy": c.metadata.get("strategy", ""),
+                    "n_tokens": c.metadata.get("n_tokens", 0),
                 }
                 for c in chunks
             ],

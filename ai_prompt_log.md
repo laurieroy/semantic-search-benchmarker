@@ -1116,7 +1116,16 @@ first dense config to run, consistent with warmup — still unmeasured.
   Root cause: `readme = "README.md"` in pyproject makes the file a
   build input, but the Dockerfile never COPYed it — `.dockerignore`'s
   `!README.md` negation kept it in context yet nothing consumed it.
-  Fix: `COPY README.md ./` alongside the manifests (pending commit).
+  Fix: `COPY README.md ./` alongside the manifests → build then passed.
+- **`n_tokens` inflated on fixed chunks (own bug, caught by the new
+  test):** spec-compliance audit added `n_tokens` chunk metadata;
+  first impl used `len(window)` → `assert 16 == 13` on the red→green
+  run. Root cause: `FixedSizeChunker` tokenizes line-by-line (to map
+  tokens→lines), so BPE can't merge across `\n` — a window's token
+  count exceeds the content's own optimal encoding. `n_tokens` must
+  describe the chunk content an embedder actually sees →
+  `len(enc.encode(content))`, matching `StructureAwareChunker`.
+  (pending commit)
 
 ### Escaped defects
 

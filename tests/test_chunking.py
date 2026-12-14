@@ -106,3 +106,11 @@ def test_headers_inside_fences_do_not_split():
         c for c in chunks if c.metadata["header_path"][-1] == "Setup"
     )
     assert "```python" in setup.content and "return 1" in setup.content
+
+
+def test_chunks_record_token_count_metadata():
+    """Every chunk carries ``n_tokens`` — the true token count of content."""
+    text = "# A\n\nSome words here.\n\n## B\n\nMore words.\n"
+    for chunker in (FixedSizeChunker(16, 4), StructureAwareChunker()):
+        for c in chunker.chunk(text, "doc.md"):
+            assert c.metadata["n_tokens"] == len(_ENC.encode(c.content))
