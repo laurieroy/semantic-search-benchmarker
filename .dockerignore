@@ -1,0 +1,32 @@
+# Secrets — never baked into the image; compose injects .env at runtime
+.env
+.env.*
+!.env.example
+
+# VCS / env artifacts
+.git/
+.venv/
+__pycache__/
+*.py[oc]
+.pytest_cache/
+build/
+dist/
+wheels/
+*.egg-info
+
+# Index / cache data
+chroma/
+chroma_db/
+.chroma/
+*.faiss
+.cache/
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Docs not needed at runtime
+docs/
+*.md
+!README.md

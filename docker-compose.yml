@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    # OPENAI_API_KEY / EMBEDDING_MODEL injected at runtime — never baked in.
+    # Optional: absent .env runs BM25-only, same as local degraded mode.
+    env_file:
+      - path: .env
+        required: false
