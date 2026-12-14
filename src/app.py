@@ -15,11 +15,20 @@ Run from the repo root: ``uv run streamlit run src/app.py``
 from __future__ import annotations
 
 import html
+import os
 import re
+import sys
 import time
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+# Streamlit Cloud puts the script's dir (src/) on sys.path, not the repo
+# root — `from src.*` only resolves if the root is inserted first.
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 from src.benchmarker import (
     GroundTruthError,
@@ -256,7 +265,24 @@ def _bench_tab() -> None:
                 st.markdown(f"- **{r['id']}** ({r['type']}): {r['query']} — {_explain(r)}")
 
 
+def _load_streamlit_secrets() -> None:
+    """Copy deployed-app secrets into the env vars ``validate_config`` reads.
+
+    Streamlit Community Cloud exposes dashboard secrets via ``st.secrets``,
+    not the environment, so bridge the two config keys before validation —
+    env vars stay the single config seam. With no ``secrets.toml`` (local
+    dev, tests), access raises and ``.env`` remains the source.
+    """
+    try:
+        for key in ("OPENAI_API_KEY", "EMBEDDING_MODEL"):
+            if not os.environ.get(key) and key in st.secrets:
+                os.environ[key] = str(st.secrets[key])
+    except Exception:
+        pass
+
+
 def main() -> None:
+    _load_streamlit_secrets()
     st.set_page_config(page_title="SearchWorkbench", layout="wide")
     st.title("SearchWorkbench")
     dense_ok = True
