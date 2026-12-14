@@ -103,7 +103,7 @@ OPENAI_API_KEY = "..."
 Secrets are bridged into the environment at startup, so the same
 `validate_config()` path runs locally and in the cloud.
 
-**Live URL:** _TODO — paste deployed URL here_
+**Live URL:** https://semantic-search-benchmarker-95zufmdbtyhjwoxqnb5a57.streamlit.app/
 
 ## Corpus & evaluation dataset
 
