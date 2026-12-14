@@ -1148,7 +1148,12 @@ first dense config to run, consistent with warmup — still unmeasured.
 
 ### Escaped defects
 
-- None — the README.md build failure, the `n_tokens` inflation bug, and
-  the review findings were all caught during M6, before DoD.
+- **Dashboard x-axis labels rendered vertically** · `src/app.py` · found
+  post-merge during README screenshot capture: `st.bar_chart` (Vega-Lite)
+  auto-rotates long category names like `Dense (structure-aware)` to a
+  90° angle and exposes no `labelAngle`; fixed with `horizontal=True`
+  on the `readme` branch.
+- The README.md build failure, `n_tokens` inflation bug, and review
+  findings were all caught during M6, before DoD.
 
 </details>

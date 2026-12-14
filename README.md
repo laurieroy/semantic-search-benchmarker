@@ -9,11 +9,13 @@ side-by-side searches and an automated IR evaluation harness
 
 ## Screenshots
 
-<!-- TODO: capture before submission -->
-
-| Live Search Comparator | Benchmark Dashboard |
+| Exact query (fixed-256) | Conceptual query (structure-aware) |
 |---|---|
-| ![Live search — BM25 vs dense side-by-side](docs/screenshots/live-search.png) | ![Benchmark dashboard — metric table, charts, failure analysis](docs/screenshots/benchmark-dashboard.png) |
+| ![`maxRequestsPerSocket`: BM25 and dense both rank corpus/Server.md first — BM25 in ~29 ms vs dense ~450 ms](docs/screenshots/exact-fixed-256.png) | ![Paraphrased query: dense retrieves corpus/Lifecycle.md at rank 2 while BM25 returns five off-target docs](docs/screenshots/conceptual-structure-aware.png) |
+
+| Benchmark results table | Metric charts | Failure analysis |
+|---|---|---|
+| ![Full 12-row benchmark table — Hit Rate@K, Recall@K, MRR@K, p50/p95 latency across all four configs](docs/screenshots/dashboard.png) | ![Hit Rate@K, MRR@K, and p50 latency per config — BM25 ~0.65 hit rate vs dense 0.95–1.00](docs/screenshots/graphs.png) | ![Per-query rank table across all four configs — dense wins 11, BM25 wins 0](docs/screenshots/failures.png) |
 
 ## Architecture
 
@@ -50,6 +52,8 @@ array indices); `StructureAwareChunker` never splits a code fence;
 Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/laurieroy/semantic-search-benchmarker.git
+cd semantic-search-benchmarker
 uv sync
 cp .env.example .env   # then set OPENAI_API_KEY in .env
 ```
@@ -192,3 +196,7 @@ raw outputs, audit findings, fix commits.
 ├── requirements.txt         # generated for Streamlit Community Cloud
 └── ai_prompt_log.md         # prompts, raw output, audit findings, fixes
 ```
+
+---
+
+*Built by AI, directed by Laurette Roy — AD331, North Seattle College, Fall 2026.*

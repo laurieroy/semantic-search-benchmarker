@@ -249,7 +249,7 @@ def _bench_tab() -> None:
         ("p50_ms", "p50 query latency (ms)"),
     ]:
         st.markdown(f"**{label}**")
-        st.bar_chart(df, x="config", y=metric, color="k")
+        st.bar_chart(df, x="config", y=metric, color="k", horizontal=True)
 
     st.subheader("Failure analysis")
     k = st.selectbox("K cutoff for the win/loss comparison", [3, 5, 10], index=1)
