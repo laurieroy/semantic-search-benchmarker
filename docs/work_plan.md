@@ -143,11 +143,13 @@ eval set; figures recorded in `ai_prompt_log.md`.
 
 ## M6: Packaging + README
 
-- [ ] Streamlit Community Cloud deploy OR working `Dockerfile` +
-      `docker-compose.yml`
-- [ ] Prune unused declared deps (e.g. `fastapi`/`uvicorn` if unused)
+- [x] Streamlit Community Cloud deploy OR working `Dockerfile` +
+      `docker-compose.yml` — container builds and serves
+      (`localhost:8501/healthz` → 200); Cloud deploy is user-side
+      post-push (repo prep: `requirements.txt`, `st.secrets` bridge)
+- [x] Prune unused declared deps (e.g. `fastapi`/`uvicorn` if unused)
       before packaging, not after
-- [ ] README per §7: Mermaid architecture diagram, `uv` setup, corpus +
+- [x] README per §7: Mermaid architecture diagram, `uv` setup, corpus +
       eval dataset notes, empirical benchmark table, 2-paragraph
       reflection, run commands, audit log summary; every command re-run
 
